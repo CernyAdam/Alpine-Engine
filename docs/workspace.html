@@ -1,0 +1,53 @@
+<div class="wire" role="group" aria-label="Editor workspace specification">
+<style>
+.wire{background:#121c2c;color:#c6d5e4;border-radius:12px;padding:12px;margin:20px auto;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.wire .bar{display:flex;align-items:center;justify-content:space-between;padding:3px 4px 11px;font-size:12px;gap:12px}
+.wire .tag{font-size:10px;font-weight:700;letter-spacing:1.6px;color:#93ece2}
+.wire .grid{display:grid;grid-template-columns:22fr 52fr 26fr;gap:6px}
+.wire button{border:1px solid #3c5265;color:#d4e1f1;background:#202e40;display:flex;min-width:0;gap:7px;flex-direction:column;align-items:stretch;text-align:left;border-radius:6px;padding:10px;overflow:hidden;font-size:12px;font-weight:450}
+.wire button:hover,.wire button[aria-pressed=true]{border-color:#86ead8;background:#253d4d}
+.wire button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #86ead8}
+.wire b{color:#f3f8ff;font-size:13px}
+.wire .full{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap}
+.wire .sel{background:#38576a;color:#a8ffef;border-radius:3px;padding:3px 6px}
+.wire .field{font:11px/1.5 ui-monospace,monospace;background:#162335;color:#bbd4e3;padding:3px 6px;border-radius:3px}
+.wire .dim{color:#9eb7cd}
+.wire svg{position:static;width:100%;height:auto;opacity:1;border-radius:4px}
+.wire .answer{background:#ecf7f5;color:#152e43;border-radius:6px;margin-top:12px;padding:14px;font-size:15px;line-height:1.5}
+.wire .answer strong{display:block;color:#12695e;font-size:13px;letter-spacing:.03em;margin-bottom:4px}
+@media(max-width:680px){
+.wire .grid{grid-template-columns:1fr 1fr}.wire .vp{grid-row:2;grid-column:1/-1}
+.wire .full{gap:7px}.wire button{padding:7px}.wire .bar{font-size:11px}}
+</style>
+<div class="bar"><span class="tag">ALPINE &nbsp; / &nbsp; WORKSPACE</span><span>Gallery Walk &nbsp; · &nbsp; Edit mode</span></div>
+<div class="grid">
+<button type="button" class="full" data-note="The command registry powers menus, shortcuts and automation. Play freezes the staged document revisions and launches a separate player. Pause and Step display the last acknowledged tick."><b>Toolbar</b><span>Move &nbsp; Rotate &nbsp; Scale</span><span class="sel">Local · 0.25 m</span><span>▶ Play &nbsp; Ⅱ Pause &nbsp; ▸| Step</span></button>
+<button type="button" data-note="Select a stable object ID, drag to reparent or isolate an instance. A parent cycle is rejected before the document changes. The active selection also drives the viewport outline and inspector."><b>Hierarchy</b><span>▾ Gallery</span><span>　▾ East wing</span><span class="sel">　 East Door</span><span>　　 Handle</span><span>　 Pressure plate</span><span>　 Sun</span><span>　 Entry camera</span></button>
+<button type="button" class="vp" aria-pressed="true" data-note="Frame East Door, grab its hinge and snap to the wall. The preview uses a temporary transform. Releasing the pointer writes one reversible command. Escape restores the original pose."><b>Scene viewport</b>
+<svg viewBox="0 0 400 240" aria-hidden="true">
+<defs><pattern id="grid" width="30" height="20" patternUnits="userSpaceOnUse"><path d="M0 0H30V20" fill="none" stroke="#394d61" stroke-width="1"/></pattern></defs>
+<rect width="400" height="240" fill="#152335"/><rect width="400" height="240" fill="url(#grid)"/>
+<path fill="#3c5267" d="M0 158L260 111L400 175V240H0Z"/><path fill="#8597a8" d="M16 150V37L260 8V114Z"/>
+<path fill="#586e85" d="M260 8L387 48V176L260 114Z"/>
+<path fill="#556a7d" d="M16 150L260 114L387 176L150 228Z"/>
+<g fill="none" stroke="#9bb3c4" stroke-width=".8" opacity=".8"><path d="M70 142L203 216M128 133L259 204M192 124L320 191M49 169L294 131M82 187L325 146M118 207L357 161"/></g>
+<path fill="#1e3348" d="M142 132V50L210 41V121Z"/><path fill="#1e6a71" stroke="#83ffe0" stroke-width="2" d="M142 132V50L203 73V160Z"/>
+<circle cx="192" cy="111" r="3" fill="#ffc77e"/>
+<path fill="#355266" stroke="#abbfd4" d="M222 182L264 174L286 186L244 195Z"/>
+<g stroke-width="3" fill="none"><path stroke="#66e3aa" d="M142 132V64l-4 7m4-7 4 7"/><path stroke="#ff9e7f" d="M142 132L219 120l-8-3m8 3-7 6"/><path stroke="#78b8ff" d="M142 132l-40 26 9-1m-9 1 4-9"/></g><circle cx="142" cy="132" r="4" fill="white"/>
+</svg><span class="dim">Perspective &nbsp; · &nbsp; Lit &nbsp; · &nbsp; East Door</span></button>
+<button type="button" data-note="The inspector knows that the stored angle uses radians. It presents degrees, highlights any prefab overrides and validates each edit before committing. A pinned inspector keeps its target when the hierarchy selection changes."><b>Inspector</b><span class="sel">East Door</span><span>▾ Transform</span><span class="field">3.0　 0　 −6.0</span><span>▾ Hinge</span><span class="field">Axis　 +Y</span><span class="field">Open　 90°</span><span class="dim">1 override</span></button>
+<button type="button" class="full" data-note="Search by type or tag, inspect dependencies, then drag a new mesh onto the selected slot. Reimport preserves the asset ID and checks the hinge socket. Errors keep the prior working model available."><b>Assets</b><span class="sel">Door.glb</span><span>Brass.mat</span><span>Gallery.scene</span><span>Latch.wav</span></button>
+<button type="button" class="full" data-note="Choose a build or play session, locate the slowest frame, inspect its job timeline and jump to a referenced asset. A report names the platform, revisions and capture settings so it can be reproduced."><b>Diagnostics</b><span>Console</span><span>Profiler</span><span>Build report</span><span class="dim">No active capture</span></button>
+</div>
+<div class="answer" aria-live="polite"><strong>Scene viewport</strong><span>Frame East Door, grab its hinge and snap to the wall. The preview uses a temporary transform. Releasing the pointer writes one reversible command. Escape restores the original pose.</span></div>
+<script>
+for(const button of document.querySelectorAll('.wire button')){
+ button.addEventListener('click',()=>{
+  for(const other of document.querySelectorAll('.wire button'))other.setAttribute('aria-pressed',String(other===button))
+  document.querySelector('.wire .answer strong').textContent=button.querySelector('b').textContent
+  document.querySelector('.wire .answer span').textContent=button.dataset.note
+ })
+}
+</script>
+</div>

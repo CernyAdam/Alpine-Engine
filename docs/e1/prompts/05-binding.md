@@ -1,0 +1,14 @@
+# E1-05 · Isolate SDL3 and verify native loading
+
+Work in the existing Alpine Engine Git root. Execute E1-05 only. Read applicable repository instructions and docs/e1/STATUS.md, then inspect git status and relevant files. Preserve unrelated work. Stay in the engine repository except for isolated temporary build tests and approved toolchain setup. Do not create a nested repository, edit SkiGame, commit, push or begin E2. Check E1-04 prerequisites in the code before proceeding. Reuse working implementations on reruns. If a required prerequisite is missing, report the exact blocker and complete independent checks.
+
+Read docs/engine/02-host.md and the device bring-up section of 06-render.md. Examine the existing solution before editing. The goal is a narrow SDL3 platform adapter for operating system services. GPU device creation and rendering begin at E2.
+
+1. Inspect current official SDL3 documentation and the ppy.SDL3-CS package metadata and source. Verify an actual stable package combination, native library availability for osx-arm64 and win-x64, entry points, struct sizes, event union layout, loading rules, licenses and intended GPU API coverage. Distinguish package claims from behavior observed on this host. If incompatible, record the precise gap, then choose the smallest viable alternative and explain why.
+2. Add src/Alpine.Platform.Sdl with one binding boundary. Keep SDL and unsafe interop away from Core, Runtime, tests that run headless and the public game API. Alpine.Desktop composes the platform adapter. Pin versions and update dependency locks intentionally. Prefer a supported packaged native pair over machine-global or unversioned binaries.
+3. Implement a desktop diagnostic mode that checks the loaded native version and actual OS/process architecture, emits a bounded diagnostic and exits cleanly before opening a window. An injected resolver failure must give actionable information about target, expected library and remediation. Do not rename or remove installed libraries to simulate failure.
+4. Document native dependency provenance and redistribution obligations, managed/native compatibility, restore and test commands, and any unverified target. Record decisions concisely in docs/e1/. Avoid installing a C++ toolchain unless a demonstrated dependency requires it.
+
+Acceptance: run locked restore, build, tests, native diagnostics on the current system and the headless fixture again. Verify native resources do not appear in the headless dependency graph. A cross-publish or an inspected NuGet asset is not a second-platform run. Defer the real window and event loop to E1-06.
+
+Update the E1-05 row and append a compact entry to docs/e1/STATUS.md with what changed, actual commands and results, remaining platform checks and the next prompt. Report blockers honestly. Finish with the files changed and the next action.

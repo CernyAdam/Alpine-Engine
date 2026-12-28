@@ -1,0 +1,16 @@
+# Build and test outputs
+[Bb]in/
+[Oo]bj/
+TestResults/
+__pycache__/
+
+# Local IDE state
+.vs/
+.idea/**/workspace.xml
+*.csproj.user
+*.DotSettings.user
+*.suo
+
+# OS metadata
+.DS_Store
+Thumbs.db

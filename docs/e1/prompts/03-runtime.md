@@ -1,0 +1,14 @@
+# E1-03 · Implement lifecycle, clocks and diagnostics
+
+Work in the existing Alpine Engine Git root. Execute E1-03 only. Read applicable repository instructions and docs/e1/STATUS.md, then inspect git status and relevant files. Preserve unrelated work. Stay in the engine repository except for isolated temporary build tests and approved toolchain setup. Do not create a nested repository, edit SkiGame, commit, push or begin E2. Check E1-02 prerequisites in the code before proceeding. Reuse working implementations on reruns. If a required prerequisite is missing, report the exact blocker and complete independent checks.
+
+Read docs/engine/02-host.md and the scheduling and clock sections of docs/engine/03-ecs.md. Build the minimum reusable runtime services for both entry points. Defer ECS storage and physical simulation to their planned milestones.
+
+1. Define explicit initialization, running, stopping and disposed states. Make the host own its services. Register dependencies in a predictable order, unwind successful initializations in reverse on failure, and make stop/dispose safe to repeat. Cancellation must finish a complete tick. No static mutable service locator or real-time background worker pool is needed.
+2. Implement an injectable monotonic time source and a fixed-step accumulator with integer or rational arithmetic, an explicit catch-up cap, preserved remainder and a counter for outstanding work. Ordinary slow frames retain tick debt. Handle a declared suspend/resume discontinuity separately by rebasing wall time. Prevent focus changes or overlapping pause reasons from clearing another pause. Keep simulated time separate from UTC diagnostics.
+3. Add structured diagnostics shared across both hosts. Include severity, subsystem, event, build, operation ID and optional tick. Implement testable sinks, a bounded in-memory history and short actionable startup errors. Keep machine-specific paths, user identities and environment values out of persisted diagnostics. Ensure stdout can be reserved for a machine-readable result.
+4. Wire both existing entry points through the same lifecycle. Extend the documented host contract only as needed. Keep both Core and Runtime free of graphics and SDL dependencies.
+
+Acceptance: write fake-clock tests for a fractional remainder, a long ordinary frame with bounded catch-up, overlapping pauses, suspend/resume without a time burst, cancellation and repeated disposal. Inject failures at successive startup stages and assert ordered cleanup and a nonzero exit status. Test independent simultaneous sessions. Run all existing tests and the local package smoke test. Report exact commands and observed output.
+
+Update the E1-03 row and append a compact entry to docs/e1/STATUS.md with what changed, actual commands and results, remaining platform checks and the next prompt. Report blockers honestly. Finish with the files changed and the next action.

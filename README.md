@@ -1,0 +1,45 @@
+# Alpine Engine
+
+A standalone desktop 3D engine and visual editor planned for C# on .NET 10, SDL3, Windows x64 and Apple Silicon macOS. This repository owns the engine specification, SDK and tools. Ski Resort Tycoon is a separate consumer. No game checkout is required.
+
+## Start the foundation milestone
+
+**[Open the E1 Codex prompt deck](docs/E1-prompts.html)** in a local browser, or use the [Markdown index](docs/e1/README.md). Open this Git root as the project in Codex. Copy one full prompt at a time, beginning with E1-01. Use the same checkout and branch across sessions. Review the diff and the [handoff record](docs/e1/STATUS.md) between tasks.
+
+The [technical plan](docs/Engine-plan.html) has 16 chapters. Start with the [charter](docs/engine/00-charter.md), [SDK layout](docs/engine/01-sdk.md), [host contract](docs/engine/02-host.md), [acceptance tests](docs/engine/14-quality.md) and [roadmap](docs/engine/15-roadmap.md). This copy is the standalone source of truth for future engine changes. The earlier bundled copy in the game repository records the original design.
+
+## Scope of E1
+
+The deliverable is a cleanly starting and stopping desktop host, a display-free replay scaffold, reliable window and input handling, a tested package boundary, automated checks, and evidence from both desktop platforms. GPU presentation, shaders, a full ECS, editor panels and resort logic come later. The separate game consumes a tested engine package through its own development process.
+
+## Build and run the bootstrap
+
+Install the native [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for your machine and make `dotnet` available on `PATH`. If you installed it in `~/.dotnet` on macOS, run `export PATH="$HOME/.dotnet:$PATH"` in the current shell. The SDK pin in `global.json` selects 10.0.405 or a later stable patch in the 10.0.4xx feature band.
+
+Run these commands from the Git root using a macOS shell or Windows PowerShell. The bootstrap uses the standard NuGet feed to restore the MSTest dependencies. Both hosts are console entry points that report the same build identity and exit. They require neither a display nor a game checkout.
+
+```text
+dotnet --version
+dotnet restore
+dotnet restore --locked-mode
+dotnet build --configuration Release --no-restore
+dotnet test --configuration Release --no-build
+dotnet run --project src/Alpine.Headless --configuration Release --no-build
+dotnet run --project src/Alpine.Desktop --configuration Release --no-build
+```
+
+### Module dependencies
+
+An arrow points from a project to its dependency.
+
+```text
+Alpine.Headless ─┐
+                 ├─> Alpine.Runtime ─> Alpine.Core ─> .NET base class library
+Alpine.Desktop ──┘
+```
+
+Both hosts read the Core assembly's informational version through Runtime. `Alpine.Tests` checks that value against the assembly metadata and verifies the dependency graph in the generated build manifest.
+
+## Maintaining the documents
+
+The numbered Markdown chapters in `docs/engine/` and prompt files in `docs/e1/prompts/` are editable. Run `python3 docs/build_plan.py` with markdown-it-py and beautifulsoup4 for the illustrated technical plan. Run `python3 docs/e1/build_prompts.py` with standard Python 3 to regenerate the prompt deck and Markdown index. Neither step needs the game repository. The static HTML files open offline, and the deck never executes a prompt.

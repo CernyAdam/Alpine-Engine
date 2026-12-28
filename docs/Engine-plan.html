@@ -1,0 +1,2199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alpine Engine · Engine &amp; editor</title><style>
+*{box-sizing:border-box}
+:root{--ink:#12313d;--teal:#086760;--mute:#526e78;--line:#c9dadd;--paper:#f0f5f6;--warm:#ffc977}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,textarea{font:inherit;color:inherit}
+button,summary,label{cursor:pointer}
+button{border:1px solid var(--line);border-radius:8px;padding:10px 15px;font-weight:600;background:white}
+button:hover,label:hover{border-color:var(--teal);background:#f0f9f8}
+:focus-visible,label:has(:focus-visible){outline:3px solid #e28928;outline-offset:3px}
+header{background:#123543;color:white;overflow:hidden;position:relative}
+.wrap{max-width:1120px;padding:0 28px;margin:auto}
+header .wrap{position:relative;padding-top:32px;padding-bottom:33px}
+svg{position:absolute;height:100%;right:0;bottom:0;pointer-events:none}
+.kicker,.meta{font-weight:750;letter-spacing:.13em;text-transform:uppercase;font-size:12px}
+.kicker{color:var(--warm)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(30px,4vw,47px);letter-spacing:-.04em;line-height:1.2;margin:7px 0 10px}
+header p{max-width:52%;color:#e0eff1;font-size:15px}
+.layout{display:grid;grid-template-columns:246px 1fr;gap:40px;padding-top:30px;padding-bottom:75px}
+aside{align-self:start;position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;padding:3px}
+progress{width:100%;height:8px;display:block;margin:10px 0;accent-color:var(--teal)}
+nav{display:grid;gap:3px;margin:18px 0}
+nav button{display:flex;align-items:center;text-align:left;background:transparent;border:1px solid transparent;gap:10px;font-size:14px;padding:11px 9px;justify-content:space-between}
+nav button[aria-current]{background:var(--ink);color:white}
+nav small{font-weight:500;opacity:.85}
+#storage,.sub,small{font-size:13px;color:var(--mute)}
+nav small{color:inherit}
+h2{font-size:clamp(25px,3vw,33px);letter-spacing:-.035em;margin:3px 0}
+.meta{color:var(--teal)}
+.intro{color:var(--mute);margin:2px 0 22px}
+.card{background:white;border:1px solid #dce8eb;border-radius:15px;padding:22px 24px;margin:16px 0;box-shadow:0 3px 8px #1a384404}
+h3{font-size:18px;line-height:1.35;letter-spacing:-.01em;display:flex;gap:12px}
+.num{color:var(--teal);font-variant-numeric:tabular-nums;font-size:15px;padding-top:2px}
+.opts{margin:16px 0 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+label{border-radius:9px;display:flex;gap:9px;align-items:flex-start;padding:11px 12px;line-height:1.4;border:1px solid var(--line);font-size:15px}
+label:has(:checked){background:#e2f5ee;border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+input{accent-color:var(--teal);width:16px;height:16px;flex-shrink:0;margin:3px 0 0}
+summary{font-size:14px;color:var(--teal);font-weight:550;padding:4px 0}
+textarea{width:100%;display:block;border:1px solid var(--line);border-radius:9px;resize:vertical;padding:12px;margin:8px 0}
+.foot,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.foot{justify-content:space-between;margin-top:22px}
+.clear{background:none;border:none;padding:4px;font-size:13px;font-weight:500;color:var(--mute)}
+.row details{flex:1}
+.primary{background:var(--teal);color:white;border-color:var(--teal)}
+.primary:hover{background:#064d49}
+#reply{font:14px/1.5 ui-monospace,monospace;min-height:260px}
+#feedback{color:var(--teal);margin-top:12px}
+#content{min-width:0}
+@media(max-width:850px){.layout{grid-template-columns:1fr;gap:20px;padding-top:14px}aside{position:static;max-height:none}nav{display:flex;overflow:auto;margin:10px 0}nav button{white-space:nowrap}header p{max-width:76%}svg{opacity:.36}#storage{font-size:12px}}
+@media(max-width:600px){.wrap{padding-left:15px;padding-right:15px}.opts{grid-template-columns:1fr}.card{padding:18px 15px}header p{max-width:100%}svg{opacity:.15}header .wrap{padding-top:22px;padding-bottom:23px}h3{font-size:17px}}
+
+.wrap{max-width:1340px}
+header .wrap{padding-top:38px;padding-bottom:38px}
+.layout{grid-template-columns:255px minmax(0,1fr);gap:30px}
+article{background:white;border:1px solid #dce8eb;border-radius:14px;padding:clamp(20px,3vw,48px);margin:0 0 25px;scroll-margin-top:15px}
+article h1{font-size:clamp(29px,3vw,42px);margin-bottom:20px}
+article h1+p{font-size:1.13em;color:#305463}
+article h2{font-size:23px;margin-top:34px;line-height:1.25;padding-top:20px;border-top:1px solid var(--line);scroll-margin-top:20px}
+article h3{margin-top:24px}
+article p,ul,ol{margin:12px 0}
+article li{margin:6px 0}
+article p,li{max-width:85ch}
+a{color:var(--teal);text-underline-offset:3px}
+a.link{color:var(--ink);text-decoration:none}
+a.link:hover h2:after{content:'  #';color:var(--teal)}
+nav a{font-size:14px;display:flex;align-items:baseline;color:var(--ink);font-weight:550;gap:10px;padding:8px 10px;text-decoration:none;border-radius:6px}
+nav a span{font-size:12px;opacity:.72;font-variant-numeric:tabular-nums}
+nav a:hover,nav a.active{background:#123543;color:white}
+.scroll,pre{overflow:auto;margin:17px 0}
+table{width:100%;border-spacing:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px;line-height:1.42}
+th,td{text-align:left;padding:10px 12px;vertical-align:top;min-width:100px}
+th{background:#164555;color:white}tr:nth-child(even){background:#f1f6f7}
+td:first-child{font-weight:600;color:#145850}
+blockquote{border-left:4px solid #da9037;background:#fff7e9;padding:5px 20px;margin:20px 0}
+code{font: .91em ui-monospace,monospace;overflow-wrap:anywhere;background:#edf3f5;border-radius:4px;padding:.1em .2em}
+pre{background:#123543;color:#faffff;border-radius:8px;padding:18px}pre code{background:none;color:inherit}
+aside a{font-size:14px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}nav{display:flex;overflow:auto}nav a{white-space:nowrap}article{padding:18px}}
+@media print{body{background:white;font-size:10pt}header,aside{display:none}.layout{display:block;padding:0}article{border:none;break-before:page;padding:0}article h2,h3{break-after:avoid}tr,blockquote{break-inside:avoid}th,td{font-size:8pt;min-width:0;padding:4px}th,pre{color:black;background:#eee}pre{white-space:pre-wrap}.scroll{overflow:visible}}
+
+.companion{display:block;padding:8px 10px;background:white;border-radius:7px;margin-bottom:10px;font-weight:650;border:1px solid var(--line);text-decoration:none}
+aside p.sub{margin:12px 0}
+nav{margin:10px 0}
+nav a{padding:6px 9px}
+nav a.active{background:#123543;color:white}
+.inpage{display:flex;flex-wrap:wrap;gap:4px 14px;padding:12px 0;font-size:14px}
+article>details{border-block:1px solid var(--line);margin:18px 0;padding:5px 0}
+article>details+ a.link h2{border:0;margin-top:0}
+article{overflow-wrap:anywhere}
+article h3{display:block}
+article:target{border-top:3px solid #327f7b}
+body.engine{--teal:#165d67;--ink:#172e47;--paper:#edf1f6}
+.engine header{background:#12243a}
+.engine header svg{opacity:.63}
+.engine .kicker{color:#80ead6}
+.engine blockquote{border-color:#259687;background:#eff8f6}
+.engine nav a.active,.engine nav a:hover{background:#203e5a}
+@media(max-width:900px){.engine header svg{opacity:.22}aside a.companion{display:inline-block;margin:0 12px 12px 0}article{scroll-margin-top:5px}nav{gap:4px}aside p.sub{display:none}}
+@media print{article>details,.companion{display:none}.wire{break-inside:avoid;print-color-adjust:exact}article:target{border:0}}
+</style></head>
+<body class="engine"><header><svg viewBox="0 0 680 240" fill="none" stroke="#7ee1d2" stroke-width="1" aria-hidden="true"><polyline points="388,33.0 405,35.1 422,37.9 439,42.0 456,47.4 473,54.2 490,61.8 507,69.5 524,76.7 541,82.7 558,87.4 575,90.9 592,93.4 609,95.6 626,98.2 643,101.8 660,106.7 677,113.0 694,120.4 711,128.4 728,136.2 745,143.3 762,149.0 779,153.2 796,156.2"/><polyline points="388,33.0 371,35.1 354,37.9 337,42.0 320,47.5 303,54.3 286,62.0 269,70.0 252,77.4 235,83.7 218,88.6 201,92.1 184,94.6 167,96.6 150,99.0 133,102.3 116,107.1 99,113.2 82,120.5 65,128.5 48,136.3 31,143.3 14,149.0 -3,153.3 -20,156.2"/><polyline points="371,35.1 388,37.9 405,42.0 422,47.4 439,54.2 456,61.6 473,69.2 490,76.1 507,81.8 524,86.0 541,89.0 558,91.3 575,93.5 592,96.3 609,100.3 626,105.6 643,112.3 660,120.0 677,128.2 694,136.1 711,143.2 728,149.0 745,153.2 762,156.2 779,158.4"/><polyline points="405,35.1 388,37.9 371,42.0 354,47.5 337,54.3 320,61.9 303,69.8 286,77.1 269,83.4 252,88.2 235,91.8 218,94.3 201,96.4 184,98.8 167,102.2 150,107.0 133,113.2 116,120.5 99,128.4 82,136.3 65,143.3 48,149.0 31,153.3 14,156.2 -3,158.4"/><polyline points="354,37.9 371,42.0 388,47.4 405,54.2 422,61.6 439,69.0 456,75.5 473,80.7 490,84.1 507,86.2 524,87.6 541,89.3 558,92.0 575,96.3 592,102.4 609,110.0 626,118.5 643,127.3 660,135.6 677,143.0 694,148.8 711,153.2 728,156.2 745,158.4 762,160.5"/><polyline points="422,37.9 405,42.0 388,47.4 371,54.2 354,61.8 337,69.5 320,76.7 303,82.7 286,87.4 269,90.9 252,93.4 235,95.6 218,98.2 201,101.8 184,106.7 167,113.0 150,120.4 133,128.4 116,136.2 99,143.3 82,149.0 65,153.3 48,156.2 31,158.4 14,160.5"/><polyline points="337,42.0 354,47.5 371,54.2 388,61.6 405,69.0 422,75.3 439,79.9 456,82.4 473,83.1 490,82.7 507,82.7 524,84.3 541,88.4 558,95.1 575,104.0 592,114.1 609,124.4 626,133.9 643,142.0 660,148.3 677,152.9 694,156.0 711,158.3 728,160.4 745,163.1"/><polyline points="439,42.0 422,47.4 405,54.2 388,61.6 371,69.2 354,76.1 337,81.8 320,86.0 303,89.0 286,91.3 269,93.5 252,96.3 235,100.3 218,105.6 201,112.3 184,120.0 167,128.2 150,136.1 133,143.2 116,149.0 99,153.2 82,156.2 65,158.4 48,160.5 31,163.2"/><polyline points="320,47.5 337,54.3 354,61.8 371,69.2 388,75.5 405,79.9 422,81.7 439,80.9 456,78.3 473,75.4 490,74.1 507,76.1 524,82.1 541,91.8 558,104.0 575,116.9 592,128.9 609,138.9 626,146.5 643,151.9 660,155.4 677,157.9 694,160.1 711,162.9 728,166.9"/><polyline points="456,47.4 439,54.2 422,61.6 405,69.0 388,75.5 371,80.7 354,84.1 337,86.2 320,87.6 303,89.3 286,92.0 269,96.3 252,102.4 235,110.0 218,118.5 201,127.3 184,135.7 167,143.0 150,148.9 133,153.2 116,156.2 99,158.4 82,160.5 65,163.2 48,167.1"/><polyline points="303,54.3 320,61.9 337,69.5 354,76.1 371,80.7 388,82.4 405,80.9 422,76.5 439,70.4 456,64.8 473,62.3 490,64.8 507,73.0 524,86.1 541,101.8 558,117.5 575,131.2 592,141.6 609,148.9 626,153.5 643,156.6 660,159.2 677,162.3 694,166.5 711,172.0"/><polyline points="473,54.2 456,61.6 439,69.0 422,75.3 405,79.9 388,82.4 371,83.1 354,82.7 337,82.7 320,84.3 303,88.4 286,95.1 269,104.0 252,114.2 235,124.5 218,134.0 201,142.2 184,148.5 167,153.0 150,156.1 133,158.4 116,160.5 99,163.2 82,167.1 65,172.4"/><polyline points="286,62.0 303,69.8 320,76.7 337,81.8 354,84.1 371,83.1 388,78.3 405,70.4 422,61.0 439,52.9 456,49.1 473,52.1 490,62.4 507,78.5 524,97.4 541,115.7 558,130.8 575,141.8 592,149.0 609,153.5 626,157.0 643,160.6 660,165.2 677,171.1 694,178.3"/><polyline points="490,61.8 473,69.2 456,75.5 439,79.9 422,81.7 405,80.9 388,78.3 371,75.4 354,74.1 337,76.1 320,82.1 303,91.9 286,104.1 269,117.1 252,129.2 235,139.3 218,147.0 201,152.3 184,155.8 167,158.3 150,160.4 133,163.2 116,167.1 99,172.4 82,179.1"/><polyline points="269,70.0 286,77.1 303,82.7 320,86.0 337,86.2 354,82.7 371,75.4 388,64.8 405,52.9 422,42.7 439,37.8 456,40.9 473,52.6 490,70.9 507,92.1 524,112.2 541,128.3 558,139.6 575,147.0 592,152.1 609,156.7 626,162.0 643,168.6 660,176.4 677,185.0"/><polyline points="507,69.5 490,76.1 473,80.7 456,82.4 439,80.9 422,76.5 405,70.4 388,64.8 371,62.3 354,64.8 337,73.1 320,86.3 303,102.1 286,118.0 269,131.9 252,142.6 235,150.0 218,154.7 201,157.8 184,160.2 167,163.1 150,167.0 133,172.4 116,179.1 99,186.8"/><polyline points="252,77.4 269,83.4 286,87.4 303,89.0 320,87.6 337,82.7 354,74.1 371,62.3 388,49.1 405,37.8 422,32.1 439,35.0 456,47.0 473,66.1 490,87.9 507,108.3 524,124.5 541,135.8 558,143.5 575,149.5 592,155.8 609,163.3 626,172.1 643,181.8 660,191.5"/><polyline points="524,76.7 507,81.8 490,84.1 473,83.1 456,78.3 439,70.4 422,61.0 405,52.9 388,49.1 371,52.1 354,62.5 337,78.9 320,98.1 303,116.8 286,132.4 269,143.9 252,151.4 235,156.2 218,159.5 201,162.8 184,166.9 167,172.3 150,179.1 133,186.8 116,194.7"/><polyline points="235,83.7 252,88.2 269,90.9 286,91.3 303,89.3 320,84.3 337,76.1 354,64.8 371,52.1 388,41.0 405,35.1 422,37.4 439,48.6 456,66.4 473,86.9 490,105.8 507,120.6 524,131.2 541,138.9 558,146.0 575,154.2 592,164.0 609,175.1 626,186.4 643,196.9"/><polyline points="541,82.7 524,86.0 507,86.2 490,82.7 473,75.4 456,64.8 439,52.9 422,42.7 405,37.8 388,41.0 371,52.9 354,71.6 337,93.4 320,114.3 303,131.5 286,143.8 269,152.0 252,157.4 235,161.8 218,166.5 201,172.2 184,179.0 167,186.7 150,194.7 133,202.3"/><polyline points="218,88.6 235,91.8 252,93.4 269,93.5 286,92.0 303,88.4 320,82.1 337,73.1 354,62.5 371,52.9 388,47.5 405,49.0 422,58.2 439,73.1 456,90.1 473,105.7 490,117.9 507,126.8 524,134.2 541,142.1 558,152.0 575,163.9 592,176.9 609,189.6 626,200.5"/><polyline points="558,87.4 541,89.0 524,87.6 507,82.7 490,74.1 473,62.3 456,49.1 439,37.8 422,32.1 405,35.1 388,47.5 371,67.2 354,90.1 337,112.0 320,130.1 303,143.2 286,152.4 269,159.2 252,165.2 235,171.5 218,178.7 201,186.6 184,194.7 167,202.2 150,208.8"/><polyline points="201,92.1 218,94.3 235,95.6 252,96.3 269,96.3 286,95.1 303,91.9 320,86.3 337,78.9 354,71.6 371,67.2 388,67.8 405,74.3 422,85.1 439,97.5 456,108.6 473,117.3 490,123.9 507,130.3 524,138.6 541,149.6 558,163.1 575,177.5 592,191.1 609,202.4"/><polyline points="575,90.9 558,91.3 541,89.3 524,84.3 507,76.1 490,64.8 473,52.1 456,40.9 439,35.0 422,37.4 405,49.0 388,67.8 371,90.0 354,111.4 337,129.4 320,143.1 303,153.5 286,161.9 269,169.7 252,177.8 235,186.1 218,194.4 201,202.1 184,208.7 167,213.8"/><polyline points="184,94.6 201,96.4 218,98.2 235,100.3 252,102.4 269,104.0 286,104.1 303,102.1 320,98.1 337,93.4 354,90.1 371,90.0 388,93.7 405,100.3 422,107.9 439,114.5 456,119.5 473,123.6 490,128.8 507,136.7 524,148.2 541,162.3 558,177.4 575,191.4 592,202.9"/><polyline points="592,93.4 575,93.5 558,92.0 541,88.4 524,82.1 507,73.0 490,62.4 473,52.6 456,47.0 439,48.6 422,58.2 405,74.3 388,93.7 371,113.0 354,129.9 337,143.8 320,155.4 303,165.5 286,175.2 269,184.6 252,193.6 235,201.7 218,208.5 201,213.7 184,217.5"/><polyline points="167,96.6 184,98.8 201,101.8 218,105.6 235,110.0 252,114.2 269,117.1 286,118.0 303,116.8 320,114.3 337,112.0 354,111.4 371,113.0 388,116.3 405,120.1 422,123.1 439,125.0 456,127.0 473,130.8 490,138.0 507,148.9 524,162.8 541,177.8 558,191.7 575,203.2"/><polyline points="609,95.6 592,96.3 575,96.3 558,95.1 541,91.8 524,86.1 507,78.5 490,70.9 473,66.1 456,66.4 439,73.1 422,85.1 405,100.3 388,116.3 371,131.4 354,145.2 337,157.7 320,169.6 303,180.8 286,191.1 269,200.3 252,207.7 235,213.3 218,217.3 201,220.0"/><polyline points="150,99.0 167,102.2 184,106.7 201,112.3 218,118.5 235,124.5 252,129.2 269,131.9 286,132.4 303,131.5 320,130.1 337,129.4 354,129.9 371,131.4 388,133.0 405,134.0 422,134.3 439,134.9 456,137.4 473,143.4 490,153.1 507,165.8 524,179.7 541,193.0 558,204.5"/><polyline points="626,98.2 609,100.3 592,102.4 575,104.0 558,104.0 541,101.8 524,97.4 507,92.1 490,87.9 473,86.9 456,90.1 439,97.5 422,107.9 405,120.1 388,133.0 371,146.4 354,159.9 337,173.2 320,185.6 303,196.6 286,205.5 269,212.1 252,216.7 235,219.7 218,221.9"/><polyline points="133,102.3 150,107.0 167,113.0 184,120.0 201,127.3 218,134.0 235,139.3 252,142.6 269,143.9 286,143.8 303,143.2 320,143.1 337,143.8 354,145.2 371,146.4 388,146.9 405,146.8 422,146.8 439,148.4 456,153.0 473,160.9 490,171.7 507,184.0 524,196.3 541,207.5"/><polyline points="643,101.8 626,105.6 609,110.0 592,114.1 575,116.9 558,117.5 541,115.7 524,112.2 507,108.3 490,105.8 473,105.7 456,108.6 439,114.5 422,123.1 405,134.0 388,146.9 371,161.2 354,175.6 337,189.0 320,200.3 303,208.9 286,214.9 269,218.8 252,221.5 235,224.1"/><polyline points="116,107.1 133,113.2 150,120.4 167,128.2 184,135.7 201,142.2 218,147.0 235,150.0 252,151.4 269,152.0 286,152.4 303,153.5 320,155.4 337,157.7 354,159.9 371,161.2 388,161.5 405,161.5 422,162.5 439,165.7 456,171.7 473,180.4 490,190.9 507,202.0 524,212.9"/><polyline points="660,106.7 643,112.3 626,118.5 609,124.4 592,128.9 575,131.2 558,130.8 541,128.3 524,124.5 507,120.6 490,117.9 473,117.3 456,119.5 439,125.0 422,134.3 405,146.8 388,161.5 371,176.8 354,190.8 337,202.2 320,210.7 303,216.4 286,220.3 269,223.6 252,227.2"/><polyline points="99,113.2 116,120.5 133,128.4 150,136.1 167,143.0 184,148.5 201,152.3 218,154.7 235,156.2 252,157.4 269,159.2 286,161.9 303,165.5 320,169.6 337,173.2 354,175.6 371,176.8 388,177.0 405,177.6 422,179.6 439,184.0 456,190.9 473,199.7 490,209.9 507,220.5"/><polyline points="677,113.0 660,120.0 643,127.3 626,133.9 609,138.9 592,141.6 575,141.8 558,139.6 541,135.8 524,131.2 507,126.8 490,123.9 473,123.6 456,127.0 439,134.9 422,146.8 405,161.5 388,177.0 371,191.3 354,202.9 337,211.4 320,217.4 303,222.1 286,226.5 269,231.6"/><polyline points="82,120.5 99,128.4 116,136.2 133,143.2 150,148.9 167,153.0 184,155.8 201,157.8 218,159.5 235,161.8 252,165.2 269,169.7 286,175.2 303,180.8 320,185.6 337,189.0 354,190.8 371,191.3 388,191.6 405,192.9 422,196.3 439,202.0 456,209.9 473,219.4 490,229.7"/><polyline points="694,120.4 677,128.2 660,135.6 643,142.0 626,146.5 609,148.9 592,149.0 575,147.0 558,143.5 541,138.9 524,134.2 507,130.3 490,128.8 473,130.8 456,137.4 439,148.4 422,162.5 405,177.6 388,191.6 371,203.2 354,212.1 337,219.0 320,224.9 303,230.9 286,237.5"/><polyline points="65,128.5 82,136.3 99,143.3 116,149.0 133,153.2 150,156.1 167,158.3 184,160.2 201,162.8 218,166.5 235,171.5 252,177.8 269,184.6 286,191.1 303,196.6 320,200.3 337,202.2 354,202.9 371,203.2 388,204.4 405,207.5 422,212.9 439,220.5 456,229.7 473,239.8"/><polyline points="711,128.4 694,136.1 677,143.0 660,148.3 643,151.9 626,153.5 609,153.5 592,152.1 575,149.5 558,146.0 541,142.1 524,138.6 507,136.7 490,138.0 473,143.4 456,153.0 439,165.7 422,179.6 405,192.9 388,204.4 371,213.9 354,221.9 337,229.3 320,236.8 303,244.7"/><polyline points="48,136.3 65,143.3 82,149.0 99,153.2 116,156.2 133,158.4 150,160.4 167,163.1 184,166.9 201,172.2 218,178.7 235,186.1 252,193.6 269,200.3 286,205.5 303,208.9 320,210.7 337,211.4 354,212.1 371,213.9 388,217.6 405,223.4 422,231.2 439,240.3 456,249.9"/><polyline points="728,136.2 711,143.2 694,148.8 677,152.9 660,155.4 643,156.6 626,157.0 609,156.7 592,155.8 575,154.2 558,152.0 541,149.6 524,148.2 507,148.9 490,153.1 473,160.9 456,171.7 439,184.0 422,196.3 405,207.5 388,217.6 371,226.7 354,235.4 337,244.0 320,252.6"/><polyline points="31,143.3 48,149.0 65,153.3 82,156.2 99,158.4 116,160.5 133,163.2 150,167.0 167,172.3 184,179.0 201,186.6 218,194.4 235,201.7 252,207.7 269,212.1 286,214.9 303,216.4 320,217.4 337,219.0 354,221.9 371,226.7 388,233.3 405,241.5 422,250.4 439,259.2"/><polyline points="745,143.3 728,149.0 711,153.2 694,156.0 677,157.9 660,159.2 643,160.6 626,162.0 609,163.3 592,164.0 575,163.9 558,163.1 541,162.3 524,162.8 507,165.8 490,171.7 473,180.4 456,190.9 439,202.0 422,212.9 405,223.4 388,233.3 371,242.9 354,252.0 337,260.5"/><polyline points="14,149.0 31,153.3 48,156.2 65,158.4 82,160.5 99,163.2 116,167.1 133,172.4 150,179.1 167,186.7 184,194.7 201,202.1 218,208.5 235,213.3 252,216.7 269,218.8 286,220.3 303,222.1 320,224.9 337,229.3 354,235.4 371,242.9 388,251.3 405,259.6 422,267.2"/><polyline points="762,149.0 745,153.2 728,156.2 711,158.3 694,160.1 677,162.3 660,165.2 643,168.6 626,172.1 609,175.1 592,176.9 575,177.5 558,177.4 541,177.8 524,179.7 507,184.0 490,190.9 473,199.7 456,209.9 439,220.5 422,231.2 405,241.5 388,251.3 371,260.1 354,267.8"/><polyline points="-3,153.3 14,156.2 31,158.4 48,160.5 65,163.2 82,167.1 99,172.4 116,179.1 133,186.8 150,194.7 167,202.2 184,208.7 201,213.7 218,217.3 235,219.7 252,221.5 269,223.6 286,226.5 303,230.9 320,236.8 337,244.0 354,252.0 371,260.1 388,267.5 405,273.6"/><polyline points="779,153.2 762,156.2 745,158.4 728,160.4 711,162.9 694,166.5 677,171.1 660,176.4 643,181.8 626,186.4 609,189.6 592,191.1 575,191.4 558,191.7 541,193.0 524,196.3 507,202.0 490,209.9 473,219.4 456,229.7 439,240.3 422,250.4 405,259.6 388,267.5 371,273.8"/><polyline points="-20,156.2 -3,158.4 14,160.5 31,163.2 48,167.1 65,172.4 82,179.1 99,186.8 116,194.7 133,202.3 150,208.8 167,213.8 184,217.5 201,220.0 218,221.9 235,224.1 252,227.2 269,231.6 286,237.5 303,244.7 320,252.6 337,260.5 354,267.8 371,273.8 388,278.3"/><polyline points="796,156.2 779,158.4 762,160.5 745,163.1 728,166.9 711,172.0 694,178.3 677,185.0 660,191.5 643,196.9 626,200.5 609,202.4 592,202.9 575,203.2 558,204.5 541,207.5 524,212.9 507,220.5 490,229.7 473,239.8 456,249.9 439,259.2 422,267.2 405,273.6 388,278.3"/></svg>
+<div class="wrap"><div class="kicker">Engine &amp; editor &nbsp; / &nbsp; Technical plan 01</div><h1>Alpine Engine</h1>
+<p>A reusable C# runtime and visual editor for Windows and macOS.</p></div></header>
+<div class="wrap layout"><aside><a class="companion" href="E1-prompts.html">E1 · Codex prompts ↗</a><div class="meta">Contents</div>
+<nav aria-label="Chapters"><a href="#00-charter"><span>00</span> Engine charter</a><a href="#01-sdk"><span>01</span> Repositories and SDK</a><a href="#02-host"><span>02</span> Platform and native code</a><a href="#03-ecs"><span>03</span> ECS, jobs and time</a><a href="#04-scenes"><span>04</span> Scenes, identity and prefabs</a><a href="#05-content"><span>05</span> Import and asset cooking</a><a href="#06-render"><span>06</span> Rendering pipeline</a><a href="#07-world"><span>07</span> Large worlds and terrain</a><a href="#08-gameplay"><span>08</span> Motion, audio and game UI</a><a href="#09-editor"><span>09</span> Editor workspace</a><a href="#10-editing"><span>10</span> Selection, edits and recovery</a><a href="#11-tools"><span>11</span> Authoring tools and extensions</a><a href="#12-play"><span>12</span> Play mode and diagnostics</a><a href="#13-shipping"><span>13</span> Persistence and distribution</a><a href="#14-quality"><span>14</span> Benchmarks and acceptance</a><a href="#15-roadmap"><span>15</span> Delivery and fallback</a></nav>
+<p class="sub">Use ⌘F or Ctrl+F to search all chapters.</p></aside>
+<main id="content"><article id="00-charter"><div class="meta">Chapter 00</div><h1>Engine charter</h1>
+<p>Alpine Engine is the working name for a reusable desktop 3D engine and visual editor. Success means that a developer can build a mountain resort and an unrelated exploration game with the same installed tools, then ship both without the editor. The first customer is Ski Resort Tycoon, developed in a separate repository.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#00-charter-0">Start E1</a><a href="#00-charter-1">Read by task</a><a href="#00-charter-2">Decision record</a><a href="#00-charter-3">Three deliverables</a><a href="#00-charter-4">First release boundary</a><a href="#00-charter-5">Reuse test</a><a href="#00-charter-6">Keeping the boundary intact</a></div></details>
+<blockquote>
+<p><strong>The integrated demonstration.</strong> On a Mac, import a chair model, place it on a hillside and animate its travel along a curve. Save the scene. Open it on Windows, move one support, undo the move and run the game. A headless run of the same project must be able to account for every seated rider without opening a window.</p>
+</blockquote>
+<a class="link" href="#00-charter-0"><h2 id="00-charter-0">Start E1</h2></a>
+<p>Open the <a href="E1-prompts.html">E1 Codex prompts</a>. Each session has a concrete deliverable, required checks and a handoff for the next session. The foundation ends before GPU rendering.</p>
+<a class="link" href="#00-charter-1"><h2 id="00-charter-1">Read by task</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Goal</th>
+<th>Start here</th>
+<th>Evidence to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Decide what to build this week</td>
+<td><a href="#15-roadmap">Delivery and fallback</a></td>
+<td>First ten sessions, dependencies, explicit stop conditions</td>
+</tr>
+<tr>
+<td>Set up the engine and game</td>
+<td><a href="#01-sdk">Repository and SDK</a>, <a href="#02-host">platform host</a></td>
+<td>A new project builds from pinned inputs on both platforms</td>
+</tr>
+<tr>
+<td>Run a simulation</td>
+<td><a href="#03-ecs">ECS and time</a>, <a href="#04-scenes">scene and prefab contracts</a></td>
+<td>Deterministic results without graphics</td>
+</tr>
+<tr>
+<td>Draw a large world</td>
+<td><a href="#05-content">Content pipeline</a>, <a href="#06-render">renderer</a>, <a href="#07-world">terrain</a></td>
+<td>Identical anchors, continuous terrain, bounded memory</td>
+</tr>
+<tr>
+<td>Make the world playable</td>
+<td><a href="#08-gameplay">Interaction and media</a></td>
+<td>Stable motion, readable UI, positional audio</td>
+</tr>
+<tr>
+<td>Build the visual editor</td>
+<td><a href="#09-editor">Workspace</a>, <a href="#10-editing">editing</a>, <a href="#11-tools">specialist tools</a>, <a href="#12-play">play and extensions</a></td>
+<td>An asset goes from import to a recoverable, tested scene</td>
+</tr>
+<tr>
+<td>Ship and maintain</td>
+<td><a href="#13-shipping">Packaging</a>, <a href="#14-quality">quality gates</a></td>
+<td>Reproducible releases, migrations, benchmark evidence</td>
+</tr>
+</tbody>
+</table></div>
+<a class="link" href="#00-charter-2"><h2 id="00-charter-2">Decision record</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Commitment</th>
+<th>Reason and boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Approved</td>
+<td>General-purpose standalone runtime and custom editor</td>
+<td>Reuse across genres is a goal in its own right. Source ownership extends to the rendering architecture, editing behavior and project model.</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>C# and .NET 10 LTS first</td>
+<td>Keep the engine, editor, game and test code in one primary language. Existing native dependencies are allowed. First-party C++ requires profiling evidence.</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>SDL3 and SDL GPU as initial platform foundation</td>
+<td>Own graphics features and shaders while using a common device API. Prove Direct3D 12 and Metal early.</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>Data-oriented entity component system from the first prototype</td>
+<td>Keep game logic independent of presentation. Run the same systems in a headless process.</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>Windows and macOS, with regular access to both</td>
+<td>Test both from week one. Start with Windows x64 and macOS arm64. Additional architectures need their own evidence.</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>Separate repositories and a second sample</td>
+<td>The runtime must have no dependency on the resort. Pin known-good release pairs.</td>
+</tr>
+<tr>
+<td>Approved</td>
+<td>Keep a Godot fallback</td>
+<td>Retain portable data and domain tests. Changing the primary host requires a new decision.</td>
+</tr>
+<tr>
+<td>To validate</td>
+<td>ECS storage, SDL binding, editor widget binding, physics adapter, shader tools</td>
+<td>Select with small parity tests and recorded build results. No specific library version is certified here.</td>
+</tr>
+<tr>
+<td>Proposed</td>
+<td>Formats, extension API, timings, memory ceilings, sample design and schedules</td>
+<td>These are implementation targets. All command examples and APIs are designs for future code.</td>
+</tr>
+</tbody>
+</table></div>
+<a class="link" href="#00-charter-3"><h2 id="00-charter-3">Three deliverables</h2></a>
+<p><strong>Runtime.</strong> A self-contained desktop player, a headless runner and a versioned set of C# packages. A game registers its systems and content through a project entry point. Runtime functionality must work on a computer with no editor or SDK installed.</p>
+<p><strong>Editor.</strong> A desktop application that opens multiple independent projects, edits structured data, runs project-specific validators and launches isolated player sessions. Keep editor widgets separate from the UI a shipping game displays. A developer can extend tools without modifying the engine checkout.</p>
+<p><strong>Build tools.</strong> A command-line importer, cooker, validator, benchmark runner and exporter shared with the editor. Cooking transforms editable source assets into validated runtime resources. A button and its equivalent command must produce the same content manifest from identical inputs.</p>
+<a class="link" href="#00-charter-4"><h2 id="00-charter-4">First release boundary</h2></a>
+<p>E8, the internal engine milestone, requires a working loop in the game and a separate small sample. It needs one window per editor, dockable panels, one active scene document with external references, reliable undo, a prefabricated-object workflow, camera and light controls, glTF import, a limited material model, basic animation, terrain, collision, audio, play, inspection and packaging. Authoring productivity matters as much as the demo.</p>
+<p>Defer a visual programming language, graph-based shader authoring, full animation state-machine editor, arbitrary nested prefab variants, collaborative editing, network replication, marketplace, mobile, consoles, ray tracing and proprietary physics solvers. These are future choices. No part of the resort's commercial plan relies on selling the engine or charging for its updates.</p>
+<a class="link" href="#00-charter-5"><h2 id="00-charter-5">Reuse test</h2></a>
+<p>Build <strong>Gallery Walk</strong>, a proposed two-room architectural exploration sample. It uses a freely movable first-person camera, a pressure plate, an animated door, spatial audio, a local light, a pickup counter, a small overlay and one checkpoint. A scene reload must restore the door and counter. Allow at most five focused days from the E8 budget to build its content.</p>
+<p>Generate it from the generic project template on one machine. Use a clean engine installation on the other to edit the door hinge, run the checkpoint test and export the player. Remove the resort checkout from the build environment. An assembly reference, file path, project setting, content ID or plugin requirement pointing to the resort fails the test. The mountain sample alone cannot prove this property.</p>
+<a class="link" href="#00-charter-6"><h2 id="00-charter-6">Keeping the boundary intact</h2></a>
+<p>A feature belongs in the engine when it is generic, has an independent test and can be named without a resort concept. A spline evaluator qualifies. Cable sag rules, vehicle spacing, lift finance and rescue access stay with the game. A generic terrain brush can be shared. Calculating the cost of clearing protected woodland stays with the game.</p>
+<p>Document a project-specific need first. Promote an implementation after a second caller demonstrates the shared contract. Keep both examples in regression tests. This rule protects a solo developer from designing unused frameworks in advance.</p>
+</article><article id="01-sdk"><div class="meta">Chapter 01</div><h1>Repositories and SDK</h1>
+<p>Two repositories release independently. The engine publishes a versioned SDK containing libraries, editor, tools, reference schemas, templates, sample content and notices. The game consumes that SDK through a checked-in version lock. Players receive the runtime subset.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#01-sdk-0">Proposed source layout</a><a href="#01-sdk-1">Allowed dependencies</a><a href="#01-sdk-2">A project from disk to running code</a><a href="#01-sdk-3">SDK development and updates</a><a href="#01-sdk-4">Developer interface</a><a href="#01-sdk-5">Public API and first integration test</a></div></details>
+<a class="link" href="#01-sdk-0"><h2 id="01-sdk-0">Proposed source layout</h2></a>
+<pre><code class="language-text">AlpineEngine/
+  global.json                    SDK pin
+  Directory.Build.props          shared compiler and analyzer settings
+  Directory.Packages.props       dependency versions
+  src/
+    Alpine.Core/                 math, IDs, clocks, diagnostics
+    Alpine.Ecs/                  world, queries, jobs, change buffers
+    Alpine.Content/              typed assets, reference and package readers
+    Alpine.Scene/                transforms, instances, activation
+    Alpine.Platform.Sdl/         window, input, audio device, file integration
+    Alpine.Graphics.SdlGpu/      resource handles and device submission
+    Alpine.Render/               extraction, views, passes, shaders
+    Alpine.World/                streaming, height fields, curves
+    Alpine.Motion/               collision facade, animation, physics adapter
+    Alpine.UI/                   runtime UI, glyphs and focus
+    Alpine.Runtime/              composition and host lifecycle
+  editor/
+    Alpine.Editor.Api/           stable contribution interfaces
+    Alpine.Editor.Model/         documents, transactions, selection
+    Alpine.Editor.Desktop/       docks, viewport, adapters
+  tools/                         CLI, import worker, shader cooker, package builder
+  native/                        optional native wrappers and benchmarks
+  tests/                         unit, integration, format, replay, image and platform
+  samples/GalleryWalk/
+  templates/                     empty 3D, headless test, editor extension
+  docs/                          specifications, decisions, migration guides
+
+SkiGame/
+  engine.lock.json
+  SkiGame.alpine
+  src/
+    SkiGame.Domain/              C# rules, values, immutable event definitions
+    SkiGame.Simulation/          components, systems, commands, migrations
+    SkiGame.Client/              controls, overlays, audio and presentation
+    SkiGame.Editor/              trusted project authoring extensions
+  Content/                       source art, maps, material and scene documents
+  tools/                         geographic compiler and scenario generator
+  tests/                         recorded inputs, saves and benchmark scenes
+  docs/
+</code></pre>
+<p>This is a destination layout. Start with Core, Ecs, Platform, Graphics and a minimal Host. Introduce assemblies when a test, deployment boundary or dependency restriction justifies the separation. Keep internal classes internal. The two products share packages and fixtures through documented artifacts.</p>
+<a class="link" href="#01-sdk-1"><h2 id="01-sdk-1">Allowed dependencies</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Consumer</th>
+<th>Allowed</th>
+<th>Build failure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Core</td>
+<td>Base class library and numerics</td>
+<td>Graphics, game assemblies, windowing or project state</td>
+</tr>
+<tr>
+<td>Ecs and simulation-only host</td>
+<td>Core, schemas, CPU assets and scheduling</td>
+<td>Device initialization or a native graphics dependency</td>
+</tr>
+<tr>
+<td>Scene, World and Content</td>
+<td>Core and typed services, ECS only where required</td>
+<td>Editor types, global paths to a developer checkout</td>
+</tr>
+<tr>
+<td>Renderer</td>
+<td>Extracted presentation data, content handles, device abstraction</td>
+<td>Writing authoritative components or issuing game purchases</td>
+</tr>
+<tr>
+<td>Editor model</td>
+<td>Scene schemas, commands and asset metadata</td>
+<td>Accessing widgets during a command or writing live game memory</td>
+</tr>
+<tr>
+<td>Editor desktop</td>
+<td>Editor model, rendering, platform and extension API</td>
+<td>Requiring any particular game package to launch</td>
+</tr>
+<tr>
+<td>Game domain</td>
+<td>Plain .NET values and pure functions</td>
+<td>SDL, editor API, ECS storage offsets or native resource addresses</td>
+</tr>
+<tr>
+<td>Game simulation</td>
+<td>Domain, public ECS, CPU world queries, runtime contracts</td>
+<td>Game client, window, GPU or editor modules</td>
+</tr>
+<tr>
+<td>Game extension</td>
+<td>Project schemas, domain validators, editor API</td>
+<td>Engine internals or shipping player dependency on the extension</td>
+</tr>
+</tbody>
+</table></div>
+<p>Inspect the built assembly dependency graph in CI, including transitive dependencies. Run a second test by launching the headless runner without display libraries and processing a known scenario. A dependency graph alone cannot catch an eager static initializer.</p>
+<a class="link" href="#01-sdk-2"><h2 id="01-sdk-2">A project from disk to running code</h2></a>
+<p>Proposed <strong>project manifest</strong>, human-edited and checked into source control. Values below are examples.</p>
+<pre><code class="language-json">{
+  "schema": 1,
+  "id": "sample.gallery",
+  "displayName": "Gallery Walk",
+  "engineLock": "engine.lock.json",
+  "runtimeModule": "Gallery.Game",
+  "editorModules": [],
+  "entryScene": "d0444a8f-001a-4b23-adea-57d313154053",
+  "roots": ["Content"],
+  "targets": ["win-x64", "osx-arm64"],
+  "inputMap": "Content/Controls.actions.json"
+}
+</code></pre>
+<ol>
+<li>Open a file through the project chooser. Parse inert metadata under size limits. Resolve relative paths inside approved roots. Display the required engine release and whether the project contains code.</li>
+<li>Resolve the lock. It records release ID, source revision, SDK package versions, hashes, schema support, native binaries per target, compiler and shader tool versions. Missing packages give a repair command. Never silently substitute the newest version.</li>
+<li>Discover project modules in trusted development projects. Register component schemas, system declarations, game commands, editor controls and importers in stable identifier order. Reject collisions with both sources named.</li>
+<li>Validate the entry scene and dependency graph. A headless run loads CPU data only. A preview instantiates a temporary view. A player activates the initial scene once required dependencies are present.</li>
+<li>On exit, stop dispatch, cancel stream requests, join workers, finish or discard pending saves by policy, retire outstanding GPU submissions, then unload modules and native libraries. Report retained handles.</li>
+</ol>
+<a class="link" href="#01-sdk-3"><h2 id="01-sdk-3">SDK development and updates</h2></a>
+<p>Use a normal release feed or a local directory of versioned packages. Exact pins make maintenance possible without a running package service. A local development switch may use the adjacent engine checkout. Put a visible <strong>Local engine</strong> badge in the editor and record the actual commit and dirty status in diagnostics. Exporting a public release with this switch enabled fails.</p>
+<p>Use semantic release numbers for the public API, separate monotonically increasing integers for each document format, and explicit compatibility ranges for content readers. A patch release fixes behavior without a required schema rewrite. A new required field needs a default or a migration. Maintain broken-format fixtures as well as successful ones.</p>
+<p>For upgrade work, create a game branch, install the candidate SDK beside the old one, regenerate derived assets into a different cache, migrate a copy and compare the resulting manifest. Run headless replays, both platform builds, editor round trips and a real save from the previous release. Merge the lock change with its migration and benchmark report. Roll back by restoring the previous lock and corresponding source snapshot. Never downgrade a player's only save in place.</p>
+<a class="link" href="#01-sdk-4"><h2 id="01-sdk-4">Developer interface</h2></a>
+<p>The following names define a proposed CLI. They are acceptance criteria for tools to be implemented.</p>
+<pre><code class="language-text">alpine doctor --target osx-arm64
+alpine new GalleryWalk --template 3d
+alpine validate GalleryWalk/GalleryWalk.alpine --report out/issues.json
+alpine cook SkiGame.alpine --target win-x64 --profile release
+alpine run SkiGame.alpine --headless --scenario morning --seed 41 --ticks 3600
+alpine benchmark SkiGame.alpine --case region --runs 5 --output out/region
+alpine export GalleryWalk.alpine --target osx-arm64 --profile release
+</code></pre>
+<p>Commands write progress to the console and machine-readable diagnostics when requested. Use exit codes 0 success, 1 invalid input, 2 missing dependencies, 3 build or import failure, 4 failed acceptance test, 5 internal fault. Include tool version, project, operation ID and remediation with failures. A canceled operation removes only its own staging output. The editor calls the same libraries or worker protocol as the CLI.</p>
+<a class="link" href="#01-sdk-5"><h2 id="01-sdk-5">Public API and first integration test</h2></a>
+<p>A game can register components and systems without importing a graphics library. The application bootstrap owns service lifetime. Keep discovery explicit and reject duplicate schema IDs on startup. The following proposed C# API is a design sketch. It omits supporting types and implementations.</p>
+<pre><code class="language-csharp">public interface IGameModule
+{
+    void RegisterTypes(IComponentRegistry types);
+    void RegisterSystems(ISystemPlan plan);
+    void ConfigureScenario(IScenarioBuilder scenario);
+}
+
+public interface IWorldSession : IDisposable
+{
+    long CompletedTick { get; }
+    SubmitResult Submit(in CommandEnvelope command);
+    StepResult Step(int maximumTicks, CancellationToken stop);
+    IViewLease AcquireLastView();
+    ValueTask&lt;CheckpointResult&gt; SaveAsync(
+        CheckpointRequest request, CancellationToken stop);
+}
+</code></pre>
+<p>Registration is pure. System creation occurs per world, and mutable state cannot leak from one session to the next. A successful submission means the host accepted the envelope into a bounded queue. The resulting success or rejection arrives later with the command ID and committed tick. A full queue returns a retryable result. Reusing an ID with different contents is a validation failure. A cancellation during a step stops after a complete tick. A view lease pins immutable pages. Dispose it before requesting a blocking shutdown.</p>
+<p><strong>Conformance scenario.</strong> A generic fixture spawns a stopped vehicle with capacity three and four waiting test agents. At tick 10, submit one departure twice with the same ID. Step to tick 11, checkpoint, reload with different chunk sizes and step to tick 20. Require one accepted departure, three occupied slots, one waiting agent and one committed event with the original ID. Repeat with the sequence reversed between two workers, then through an editor-launched session. Compare results through the public API without reading ECS storage. The ski game builds its ticket, party and queue rules on top of this guarantee.</p>
+</article><article id="02-host"><div class="meta">Chapter 02</div><h1>Platform and native code</h1>
+<p>The minimum useful host can open a high-DPI window, identify its graphics device, draw a frame, accept input, survive sleep and close without leaked handles. The same game module must run in a second host without an input or graphics device.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#02-host-0">Hosts and startup</a><a href="#02-host-1">Device and input contract</a><a href="#02-host-2">Threading and frame ownership</a><a href="#02-host-3">C# memory discipline</a><a href="#02-host-4">Introducing a C++ module</a></div></details>
+<a class="link" href="#02-host-0"><h2 id="02-host-0">Hosts and startup</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Host</th>
+<th>Owns</th>
+<th>Excluded</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Headless</td>
+<td>Clock, ECS, rules, CPU assets, replay log, diagnostics</td>
+<td>GPU, audio, user interface and display server</td>
+</tr>
+<tr>
+<td>Player</td>
+<td>Headless services plus window, input, renderer, physics, audio and game UI</td>
+<td>Editor panels, build tools and raw source import</td>
+</tr>
+<tr>
+<td>Editor</td>
+<td>Authoring world, documents, asset database, viewport, command history and child supervision</td>
+<td>Mutation of live game state outside a validated session command</td>
+</tr>
+<tr>
+<td>Workers</td>
+<td>Dedicated import or build task, read-only inputs, private staging area</td>
+<td>Editing source documents and directly publishing a player save</td>
+</tr>
+</tbody>
+</table></div>
+<p>Read the project and app version first. Create an operation log before loading native modules. Probe runtime architecture, native dependency versions and the requested device. Initialize the minimum required service set for the host. A failed initialization unwinds in reverse order. A lost audio device degrades to a silent output with a reconnect action. A missing graphics device produces a diagnostic with backend, adapter, shader formats and error. The headless player must still run.</p>
+<p>Use .NET 10 LTS at inception. Pin the tested feature band and patch in the tool manifest and keep security servicing current. Microsoft's <a href="https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core">support table</a> lists support through November 14, 2028. Plan a supported-runtime upgrade rehearsal at least six months before that date. Expect a long-lived project to cross runtime generations.</p>
+<a class="link" href="#02-host-1"><h2 id="02-host-1">Device and input contract</h2></a>
+<p>Start by evaluating <a href="https://www.nuget.org/packages/ppy.SDL3-CS">ppy.SDL3-CS</a> against the SDL release selected for the project. Verify GPU API coverage, library loading, symbol availability, struct layout, event sizes, callbacks and redistribution on each target. Keep the binding in platform assemblies. If a necessary symbol is missing, isolate a small binding or change bindings before committing editor and game code to it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Decision</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Window creation</td>
+<td>Record logical points and drawable pixels separately. Persist a safe monitor-independent layout.</td>
+<td>On Retina and Windows scaling, picking an icon selects its visible center.</td>
+</tr>
+<tr>
+<td>Resize, display change</td>
+<td>Stage new size, pause viewport allocations until drawable size is positive, invalidate projection and picking buffers.</td>
+<td>Drag between displays and restore from minimized state during rendering.</td>
+</tr>
+<tr>
+<td>Focus change</td>
+<td>Release mouse capture, clear held actions and pause local controls. Game policy decides clock suspension.</td>
+<td>Alt-tab during carving, then return without stuck acceleration.</td>
+</tr>
+<tr>
+<td>Sleep or debugger break</td>
+<td>Reset monotonic time baseline. Prompt before resuming the game.</td>
+<td>A ten-minute interruption does not advance tickets or weather.</td>
+</tr>
+<tr>
+<td>Device removal</td>
+<td>Preserve authoring state and last complete save. Invalidate GPU handle generations. Try ordered recreation once, then offer restart.</td>
+<td>Force a simulated loss during texture upload. No reuse of an old texture handle.</td>
+</tr>
+<tr>
+<td>Multiple input devices</td>
+<td>Bind physical actions separately from localized text. Respect composition and text editing.</td>
+<td>A space in a name must never pause the game. Pinch direction and scroll sensitivity are configurable.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Convert events to timestamped logical actions. Route them through modal dialog, focused widget, active tool capture, viewport and application shortcuts in that order. One consumer owns a gesture until completion or cancel. Preserve pointer position, button state, modifiers, coordinate space and source window in a frame input record. Map gestures to mouse and keyboard equivalents. Text composition belongs to the text service, separate from physical shortcut keys.</p>
+<a class="link" href="#02-host-2"><h2 id="02-host-2">Threading and frame ownership</h2></a>
+<p>Keep the window and GPU submission loop on the main OS thread initially. SDL's <a href="https://wiki.libsdl.org/SDL3/SDL_WaitAndAcquireGPUSwapchainTexture">swapchain acquisition contract</a> requires the window-creation thread. Each <a href="https://wiki.libsdl.org/SDL3/SDL_AcquireGPUCommandBuffer">command buffer</a> stays on its acquiring thread through submission. A background worker may prepare immutable draw data or decode assets. It cannot reach into live UI, issue arbitrary device commands or hold the simulation at a file read.</p>
+<ul>
+<li><strong>Main thread</strong> consumes OS events, prepares editor and player input, takes a completed view, records GPU work and presents. Never wait here for a pathfinding job whose input depends on the next frame.</li>
+<li><strong>Simulation coordinator</strong> advances ordered phases and delegates disjoint work. It publishes committed snapshots through a bounded ring. The main thread can display the previous completed state. Committed events remain in the journal even if an intermediate visual frame is skipped.</li>
+<li><strong>Workers</strong> use bounded queues for CPU jobs, prioritized streaming and background compilation. Reserve execution capacity for the OS, audio and render submission. Measure worker counts on both targets. Jobs cannot block on children scheduled to the same exhausted pool.</li>
+<li><strong>Audio callback</strong> reads prepared sample blocks and compact commands. If data arrives late, fade to silence and count the underrun. No logging, file access or managed allocations on the real-time path.</li>
+</ul>
+<p>Use cancellation tokens for operations and generation counters for object validity. Cancellation requests stop future work. They do not prove that outstanding readers have stopped. Retire a buffer only after the last reader or fence releases it. Capture queue depth, oldest request age, stalls and dropped visual updates in the profiler.</p>
+<a class="link" href="#02-host-3"><h2 id="02-host-3">C# memory discipline</h2></a>
+<p>Use value types for frequently iterated components, stable resource handles, pooled lists for temporary work and fixed-size spans for batch operations. Pre-size common scene and query capacities. Avoid allocations per guest, frame or entity during steady movement. Use memory diagnostics to find actual allocation call sites. Do not retain a span across a structural mutation, an asynchronous suspension or a handoff to another owner.</p>
+<p>Each owned native resource has one lifetime authority, a generation and a debug label. Dispose explicitly on its owning thread. Late finalization may record a leak or request deferred disposal but must never execute GPU work on the finalizer thread. Keep an allocation ledger for mapped native memory, GPU buffers, source pages, textures and managed heaps. Budget high-water marks as well as steady use.</p>
+<a class="link" href="#02-host-4"><h2 id="02-host-4">Introducing a C++ module</h2></a>
+<p>Keep a C# reference implementation. First verify the algorithm, data layout and batching. Require repeatable evidence that a specific operation threatens a product gate. A proposed admission rule is at least 20% lower end-to-end time for that stage and a material improvement to the affected product budget, including copies and synchronization. A complex native dependency with a smaller gain needs a recorded reason. Re-run the same fixtures on both targets.</p>
+<p>Expose a narrow versioned C ABI behind a managed adapter. Use fixed-width scalars and explicit buffer counts, alignment, strides, ownership and error codes. Never throw an exception across the ABI. Every allocation is released by its originating allocator. Prefer caller-owned buffers and a size query. Use source-generated bindings where practical following <a href="https://learn.microsoft.com/en-us/dotnet/standard/native-interop/best-practices">Microsoft's interop guidance</a>.</p>
+<pre><code class="language-text">GeometryBatch v1
+  input     read-only positions, segment ranges, options, expected layout version
+  output    caller-owned vertex and index spans, written counts, bounds, status
+  failure   BadLayout | OutputTooSmall | InvalidGeometry | InternalError
+  lifetime  pointers valid for the duration of this synchronous call only
+</code></pre>
+<p>Build first-party native modules with CMake and a recorded C++20 toolchain. Test layout, missing libraries, wrong versions, zero-length inputs, oversized counts and partial output. Keep the C# path usable for diagnostics and compare it against the native path in CI. Native physics and SDL bindings are third-party integrations, separate from a decision to rewrite a managed algorithm.</p>
+</article><article id="03-ecs"><div class="meta">Chapter 03</div><h1>ECS, jobs and time</h1>
+<p>The world owns entity identity, component storage and the right to publish a completed tick. The game supplies its systems and its domain clock. The engine executes those systems in the same order in a headless replay, an editor-launched session and a standalone player.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#03-ecs-0">Storage experiment</a><a href="#03-ecs-1">Scheduling contract</a><a href="#03-ecs-2">Clock model</a><a href="#03-ecs-3">Backpressure and replay</a></div></details>
+<a class="link" href="#03-ecs-0"><h2 id="03-ecs-0">Storage experiment</h2></a>
+<p>Start with a small C# archetype store. An archetype is the exact set of component types attached to an entity. Group entities with the same set into chunks. Give each component a contiguous column and each entity one row. Store infrequently accessed data separately by handle. Prototype 16, 32 and 64 KiB chunk budgets and choose from measurements. Do not implement three production stores.</p>
+<p>Use an index and generation for local entity handles. Include world identity in debug checks and external references. A location table resolves index to generation, archetype, chunk and row. Destroy increments generation before reuse. When removing a row, move the last row into its place and update the moved entity's location. Retire a slot before generation wraparound. Saving uses persistent IDs, never these transient handles.</p>
+<ul>
+<li>A component registration supplies a stable type key, version, declared data size, alignment, serializer and editor metadata. Runtime component columns favor unmanaged values. Variable-length data uses explicit buffers with allocation budgets.</li>
+<li>Cache query matches by required, optional and excluded type sets. Refresh only when the archetype catalog changes. Queries can read stable data or request exclusive writes. Transient changes such as waiting and boarding use state values, avoiding structural moves every tick.</li>
+<li>A structural command buffer records creates, destroys and component changes. Playback occurs at named barriers after readers complete. In debug builds invalidate borrowed spans after playback. Systems must not retain row numbers as identity.</li>
+<li>Dispose worlds independently. Opening the preview scene, entering play and running a test must never share mutable singletons, random generators or event queues.</li>
+</ul>
+<p>Compare this prototype with <a href="https://github.com/genaray/Arch">Arch</a>, a C# archetype and chunk ECS. Use the same typed operations, seeded command stream, machine and optimized runtime. Measure spawn/despawn churn, stable movement, sparse queries, changes to component sets, queue allocation, save extraction and a full simulated day. Test 1,000, 40,000 and 200,000 entities. Entity count is a storage test and is independent of the resort's visitor count.</p>
+<p>Choose once at E3. Reject any implementation that loses a party, changes ledger results, cannot expose editor metadata or fails its supported-platform build. If both pass and the custom version is within 15% of the faster full-day time without higher sustained memory pressure, prefer the owned implementation. Otherwise prefer Arch behind the public API when it wins on throughput and maintenance. If neither meets the gate, profile the failing workload before selecting a rewrite. Archive the trial in a decision record with exact versions and a baseline dataset.</p>
+<a class="link" href="#03-ecs-1"><h2 id="03-ecs-1">Scheduling contract</h2></a>
+<p>A system descriptor declares phase, required resources, read and write sets, structural requests and explicit before/after dependencies. Validate at startup. Reject cycles with the shortest useful chain of names. Two systems can run concurrently only if neither writes a component or resource the other accesses, or a scheduler can prove disjoint partitions. Global money, identity assignment, bookings and queue order require ordered commits.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Inputs</th>
+<th>Outputs and barrier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 · Ingress</td>
+<td>Commands ordered by tick, source and sequence</td>
+<td>Validate revisions and create a deterministic work list</td>
+</tr>
+<tr>
+<td>1 · Availability</td>
+<td>Committed state, due events, closures</td>
+<td>Apply restrictions and invalidate unreachable routes before admission</td>
+</tr>
+<tr>
+<td>2 · Decisions</td>
+<td>Read-only topology and party state</td>
+<td>Independent paths, movement proposals, reservation requests</td>
+</tr>
+<tr>
+<td>3 · Allocation</td>
+<td>Proposed requests and available seats</td>
+<td>Sort per resource by policy, arrival tick and stable ID. Assign once.</td>
+</tr>
+<tr>
+<td>4 · Settlement</td>
+<td>Approved movement, service and construction results</td>
+<td>Write positions, balances and structural changes in stable order</td>
+</tr>
+<tr>
+<td>5 · Publication</td>
+<td>Completed writes and new graph revisions</td>
+<td>Emit events, diagnostics, optional checkpoint and a read-only view</td>
+</tr>
+</tbody>
+</table></div>
+<p>For example, partition route decisions by chunk. Each worker writes to a private request buffer. Merge buffers by stable request key. Use a single owner per station for boarding and order the resulting journal entries by tick, station, dispatch and party. A thread count change cannot change who got the last seat. The renderer is never a tie-breaker.</p>
+<p>Use separate streams for simulation randomness, test generation and visual noise. Seed a domain stream from world seed, system key and stable subject ID using a documented versioned mapping. Record generator state or draw counters in saves. Use integer time and fixed currency units. Quantize authoritative grade and position inputs before branching. Avoid unconstrained parallel floating-point reductions in authoritative choices.</p>
+<a class="link" href="#03-ecs-2"><h2 id="03-ecs-2">Clock model</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Clock</th>
+<th>Unit and ownership</th>
+<th>Paused behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wall</td>
+<td>Monotonic host duration</td>
+<td>Continues for editor input and diagnostics</td>
+</tr>
+<tr>
+<td>Domain</td>
+<td>Whole game ticks, game-defined duration</td>
+<td>No new authorizations or settlement while paused</td>
+</tr>
+<tr>
+<td>Motion</td>
+<td>Fixed physical steps in an active local scene</td>
+<td>Freeze controller, contacts and local elapsed time</td>
+</tr>
+<tr>
+<td>Visual</td>
+<td>Display frames and interpolation</td>
+<td>UI and camera may continue, authoritative motion stays frozen</td>
+</tr>
+<tr>
+<td>Audio</td>
+<td>Hardware sample frames</td>
+<td>Fade world buses or hold loops according to policy</td>
+</tr>
+</tbody>
+</table></div>
+<p>The engine accepts rational time scales. Maintain an integer accumulator and carry fractional remainders between frames. The ski game uses one domain tick per game second. Management at normal speed advances 60 domain ticks per wall second and at 4× requests 240. Boarding can have fractional times inside a tick. Store event times in integer milliseconds and process half-open intervals so a departure at exactly 10:00:00 belongs to the interval starting then.</p>
+<p>In live skiing, a wall second advances one domain second and 120 proposed local motion steps. Schedule a domain boundary every 120 motion steps, preserving the substep remainder across a save. Emit events in timestamp order. During management, offscreen physical objects follow analytic or scheduled paths. Fast-forward must never request thousands of rigid-body steps per wall second. Enter live play at a committed boundary and initialize motion from authoritative position and velocity. On exit, release the player reservation and restore the old clock only after outstanding pauses clear.</p>
+<p>An emergency latches a pause reason at the first consistent barrier. Do not advance to a subsequent business tick while showing the incident modal. Freeze any remaining motion work, save pending events, and clear wall-time debt on resume. Preserve legitimate fractional simulation time. User pause, critical issue and missing collision data are independent tokens. Releasing one cannot cancel another.</p>
+<a class="link" href="#03-ecs-3"><h2 id="03-ecs-3">Backpressure and replay</h2></a>
+<p>At overload, bound work per presentation frame, retain unprocessed ticks, publish effective speed and reduce requested acceleration. Allow an explicit skip-to-decision runner to process ticks without drawing. Never drop authoritative events. Stop and report a runaway workload if the backlog grows without bound. Keep two completed presentation samples and an in-flight writer slot. If a reader holds a slot, skip publishing a redundant view instead of recycling its memory.</p>
+<p>Record scenario, build, data versions, seeds, initial checkpoint and ordered commands. Compare canonical sorted outputs at each checkpoint. Locate the first divergent tick, resource and event. Compare critical discrete outcomes across both platforms and allow explicit tolerances for visual transforms. Cross-platform floating-point physics is not a lockstep guarantee. A checkpoint stores actual state, so loading a resort never requires replaying fifty hours.</p>
+</article><article id="04-scenes"><div class="meta">Chapter 04</div><h1>Scenes, identity and prefabs</h1>
+<p>Keep three representations explicit. A source scene is a versioned authoring document. Cooking resolves its references into runtime data. A running world instantiates entities and can diverge from both. Stopping play discards that divergence unless an author explicitly applies a supported edit.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#04-scenes-0">Identity rules</a><a href="#04-scenes-1">Authoring document</a><a href="#04-scenes-2">Transform system</a><a href="#04-scenes-3">Prefabs and overrides</a><a href="#04-scenes-4">Scene lifecycle</a></div></details>
+<a class="link" href="#04-scenes-0"><h2 id="04-scenes-0">Identity rules</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Scope and lifetime</th>
+<th>Survives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project ID</td>
+<td>Stable namespace in the manifest</td>
+<td>Repository moves and checkout changes</td>
+</tr>
+<tr>
+<td>Asset ID</td>
+<td>128-bit identifier in a tracked sidecar or native document header</td>
+<td>Rename, move, recook, variant generation</td>
+</tr>
+<tr>
+<td>Object ID</td>
+<td>Stable authored ID unique within its scene or prefab</td>
+<td>Reorder, reparent, component edits</td>
+</tr>
+<tr>
+<td>Instance reference</td>
+<td>Instance ID plus source object ID and component slot</td>
+<td>Changing an instance name or moving a source node</td>
+</tr>
+<tr>
+<td>Persistent world ID</td>
+<td>Allocated by the game's world authority, serialized</td>
+<td>Runtime creation, retirement records, save and reload</td>
+</tr>
+<tr>
+<td>Entity handle</td>
+<td>World-local index and generation</td>
+<td>Only the current entity lifetime</td>
+</tr>
+<tr>
+<td>Resource handle</td>
+<td>Pool slot and generation with a revision</td>
+<td>Only the current device and resource lifetime</td>
+</tr>
+</tbody>
+</table></div>
+<p>A reference to a source object is a pair of scene asset ID and object ID. Component slots have stable identifiers when multiples are allowed. Resolve references by ID. Display names and file paths are conveniences. Copying an asset allocates fresh owned IDs and remaps internal references in one operation. Moving a file preserves its sidecar and IDs. Ambiguous duplicate IDs block publication until resolved.</p>
+<a class="link" href="#04-scenes-1"><h2 id="04-scenes-1">Authoring document</h2></a>
+<p>Use UTF-8 JSON with invariant numbers, deterministic field order and stable component type keys. Store rotations as normalized quaternions. The inspector may show degrees. This partial example shows the source contract for a hinged door.</p>
+<pre><code class="language-json">{
+  "schema": 1,
+  "assetId": "d0444a8f-001a-4b23-adea-57d313154053",
+  "objects": [
+    {
+      "id": "bedc2f80-e638-4efb-abc7-c4978b901caa",
+      "name": "East Door",
+      "parent": null,
+      "components": [
+        {
+          "type": "alpine.transform",
+          "version": 1,
+          "value": {"position": [3,0,-6], "rotation": [0,0,0,1], "scale": [1,1,1]}
+        },
+        {
+          "type": "gallery.hinge",
+          "version": 1,
+          "value": {"axis": [0,1,0], "openRadians": 1.57079633}
+        }
+      ]
+    }
+  ]
+}
+</code></pre>
+<p>Component schemas specify stable field IDs, type, units, default, min/max, reference target, serialization rules, read-only status, inspector hint, migration and validation. Persist keys independently of CLR class names. A refactor renaming a class should have no effect on existing scenes. For unknown components, show a read-only placeholder with the original payload. Preserve it through unrelated edits. Required unknown components block cooking. Opening a document must never silently erase them.</p>
+<a class="link" href="#04-scenes-2"><h2 id="04-scenes-2">Transform system</h2></a>
+<p>Use a right-handed world with +X right, +Y up, forward −Z and meters. Define matrix conventions once in Core. With System.Numerics row-vector math, compose scale, rotation and translation in that order, then multiply by the parent world transform. The shader upload adapter converts explicitly to the declared shader convention. A test compares three non-collinear points through CPU, picking and shader paths.</p>
+<p>Store root positions in doubles or tile-relative metric coordinates. Child-local translation, scale and orientation can use floats within bounded local scenes. Keep hierarchy lists and topology order separate from the ECS storage order. Mark affected descendants dirty after a parent edit. Process parents before children. Avoid recalculating a static forest each tick. For reparent with world pose preserved, multiply the old world matrix by the inverse new parent world matrix. Reject cycles, singular parents and decompositions with unrepresentable shear. Offer preserve-local as a separate intentional action.</p>
+<p>Activation masks distinguish editor visibility, runtime active, selectable, collidable and export eligibility. An author hiding a roof to inspect a room must not remove it from an export. An inactive parent suppresses child simulation while preserving local settings. Terrain snapping changes the object transform through the normal command path.</p>
+<a class="link" href="#04-scenes-3"><h2 id="04-scenes-3">Prefabs and overrides</h2></a>
+<p>Begin with one level of reusable prefab instances. A source defines a rooted set of objects and exposed fields. An instance stores its own root ID, source asset ID, source revision and sparse patches keyed by source object, component slot and field. A patch stores the expected base value or revision. Never match child nodes by display name or array index.</p>
+<ol>
+<li>Instantiate a prefab in memory using a stable instance-to-source map. Validate required references and anchor sockets. Allocate runtime handles in a second pass.</li>
+<li>Editing an inherited value creates or updates an override. Returning to the base value removes redundant patches. The inspector marks inherited, overridden and conflicting values.</li>
+<li>On source changes, compare old base, local override and new base. Unchanged local fields inherit. Identical edits collapse. Two different edits to the same field require an explicit choice. Preserve overrides that lost their target in an orphan list.</li>
+<li><strong>Apply to source</strong> previews every affected open instance and produces one reversible multi-document edit. <strong>Revert field</strong> removes one patch. <strong>Unpack</strong> converts an instance to owned objects with remapped internal references.</li>
+<li>Reject dependency cycles before saving. For the first milestone, require flattening a nested authoring arrangement into an ordinary scene or one prefab. Later nesting needs instance paths, propagation limits and migration fixtures.</li>
+</ol>
+<a class="link" href="#04-scenes-4"><h2 id="04-scenes-4">Scene lifecycle</h2></a>
+<p>Parse and validate off the main thread. Resolve schemas, referenced assets and external scene ports into a staging graph. Allocate entities, resolve local and cross-scene links, acquire required CPU resources, activate systems in dependency order, then publish the new scene at a barrier. A failed stage releases its reservations and leaves the previous scene usable.</p>
+<p>On unload, mark the scene retiring, prevent new deferred references, cancel jobs by revision and wait for outstanding consumers. Unregister links and input actions, dispose local physical handles, queue GPU retirement, then free entity slots. Keep persistent region systems in a separate world partition. Unloading a presentation tile cannot delete a booking or a chair passenger.</p>
+<p><strong>Acceptance sequence.</strong> Save a scene containing two copies of the gallery door. Override one hinge. Rename the source object, relocate the asset, recook and reload. Confirm only the intended instance retains its override. Delete the hinge in the source and verify the editor explains the unresolved patch. Undo and compare normalized files with the original versions.</p>
+</article><article id="05-content"><div class="meta">Chapter 05</div><h1>Import and asset cooking</h1>
+<p>A developer should be able to replace a chair model in a modeling tool, return to the editor and see the new mesh with the same project references, material overrides and attachment points. A failed reimport keeps the last successful version available.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#05-content-0">Data ownership</a><a href="#05-content-1">Import transaction</a><a href="#05-content-2">Initial interchange profiles</a><a href="#05-content-3">Packaging and memory</a><a href="#05-content-4">Reproducibility tests</a></div></details>
+<a class="link" href="#05-content-0"><h2 id="05-content-0">Data ownership</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Location</th>
+<th>Ownership</th>
+<th>Check into source control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Content and sidecars</td>
+<td>Source scenes, imported originals, stable IDs, import settings and attribution</td>
+<td>Yes, use large-file storage for heavy binaries where appropriate</td>
+</tr>
+<tr>
+<td>Toolchain lock</td>
+<td>Compiler, converter, import schema, shader translator and target profile versions</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Derived cache</td>
+<td>Immutable cooked objects, thumbnails and dependency index</td>
+<td>No, regenerable</td>
+</tr>
+<tr>
+<td>Local editor state</td>
+<td>Window placement, selection, personal shortcuts, recent searches</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Staging output</td>
+<td>Incomplete candidate packages and import jobs</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Published manifest</td>
+<td>Build ID, content hashes, dependency list, target, tool versions and notices</td>
+<td>Retain with release artifacts</td>
+</tr>
+</tbody>
+</table></div>
+<p>A sidecar records asset ID, source-relative path, importer key/version, import options, sub-asset ID mappings, provenance and any allowed redistribution restrictions. Asset paths use normalized separators and deterministic case checks. Reject names that collide across Windows and Mac, including Unicode normalization collisions. Preserve display spelling separately. A moved asset missing its sidecar gets a repair workflow, not an automatic new ID.</p>
+<a class="link" href="#05-content-1"><h2 id="05-content-1">Import transaction</h2></a>
+<ol>
+<li><strong>Discover.</strong> Reconcile watcher events after a short debounce. Coalesce temporary file swaps. Re-scan on overflow. A watcher is an invalidation hint. The file snapshot is authoritative.</li>
+<li><strong>Fingerprint.</strong> Compute a cache key from source bytes, normalized import settings, ordered dependency fingerprints, tool versions, platform, quality tier and output schema. Keep stable asset identity separate from the content hash.</li>
+<li><strong>Analyze.</strong> Build a typed dependency graph. A material references textures and a shader layout. A scene references models, material overrides and prefabs. Report cycles with the dependency path. Distinguish required and optional references.</li>
+<li><strong>Transform.</strong> Launch an isolated worker with bounded input size, memory, duration and output. Decode, normalize coordinates, generate derived data, validate and serialize to staging. Return structured warnings linked to a source primitive or field.</li>
+<li><strong>Publish.</strong> Check that every source revision still matches. Install immutable outputs and atomically update the asset index. If a newer reimport started, discard the stale result. Notify dependents once.</li>
+<li><strong>Reload.</strong> Prepare replacement handles, swap at a frame barrier, invalidate inspector previews and retire old GPU resources only after completion. Preserve the old working resource and flag it stale when the new one cannot bind.</li>
+<li><strong>Clean.</strong> Retain pinned build manifests and recently used revisions. A cache cleanup deletes only unreferenced derived objects after checking active readers. Deleting the cache must never delete source art.</li>
+</ol>
+<a class="link" href="#05-content-2"><h2 id="05-content-2">Initial interchange profiles</h2></a>
+<p>Use the <a href="https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html">Khronos glTF 2.0 specification</a> and the <a href="https://github.com/KhronosGroup/glTF-Validator">Khronos validator</a> for the initial model pipeline. Start with GLB, rigid nodes and metallic/roughness materials. Add skins, clips and external-buffer glTF only after the rigid path is reliable. Reject unsupported required extensions explicitly. A skipped optional extension appears in the report.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Normalization</th>
+<th>Derived outputs and checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mesh</td>
+<td>Meters, Y up, consistent handedness, normalized normals and tangents</td>
+<td>Indexed vertex streams, bounds, submesh ranges, LODs, material slots and collision proxy. Reject invalid indices and nonfinite positions.</td>
+</tr>
+<tr>
+<td>Material</td>
+<td>Stable slot IDs, linear coefficients, explicit alpha and sidedness</td>
+<td>Parameter layout, fallback textures, render classification and pipeline variants</td>
+</tr>
+<tr>
+<td>Texture</td>
+<td>Color and emissive maps in sRGB, normal and scalar channels linear</td>
+<td>Mip chain, channel swizzle, platform format, preview and byte estimate. Preserve alpha coverage for foliage.</td>
+</tr>
+<tr>
+<td>Skeleton and clip</td>
+<td>Validate joint hierarchy, bind transforms, sample times and channel sizes</td>
+<td>Compressed local keys with error report, events and optional root motion</td>
+</tr>
+<tr>
+<td>Sound</td>
+<td>Declared sample rate, channels, duration, loop tags and loudness metadata</td>
+<td>Buffered short effects or streamable long audio, with byte and decode budgets</td>
+</tr>
+<tr>
+<td>Terrain</td>
+<td>Metric datum, scale, raw source recipe and border ownership</td>
+<td>Tiled heights, conservative bounds, error levels, masks and optional collision data</td>
+</tr>
+<tr>
+<td>Shader</td>
+<td>HLSL, explicit entry, resource schema and target</td>
+<td>Compiled artifact, resource layout, build log and used permutation set</td>
+</tr>
+<tr>
+<td>Scene or prefab</td>
+<td>Stable object IDs, validated fields and external asset references</td>
+<td>Compact component pages, activation order, external dependencies and version table</td>
+</tr>
+</tbody>
+</table></div>
+<p>An artist marks named sockets using exported transform nodes or editor-authored sidecar records. Store slot, coordinate frame, semantic type and tolerance. Show ambiguity when a reimport changes node paths. Require explicit mapping if two source nodes qualify. For a lift, the game extension requires attachment, passenger and clearance points. The generic importer sees typed sockets and does not infer a chair from a filename.</p>
+<a class="link" href="#05-content-3"><h2 id="05-content-3">Packaging and memory</h2></a>
+<p>Build a dependency closure from selected entry scenes and explicitly declared dynamic assets. Fail when a script-only lookup has no registry entry. Separate always-resident metadata, startup assets, streaming cells and language packs. Emit a sorted directory with key, type, schema, offset, stored size, expanded size, alignment and integrity value. Store chunks separately for random access, with compression decided per type. Reusing an asset in 500 placements adds 500 lightweight references rather than 500 mesh copies.</p>
+<p>Provide a reference-counted handle with states absent, queued, reading, decoded, uploading, ready, stale, failed and retiring. Cache requests by ID, revision, target and quality. Merge simultaneous requests. A low-resolution texture may appear early. Required collision data cannot be replaced with a visual placeholder. Every asset carries a retention reason such as visible, selected, needed by physics, in transit or pinned by a document.</p>
+<a class="link" href="#05-content-4"><h2 id="05-content-4">Reproducibility tests</h2></a>
+<p>Cook an identical project twice in empty caches. Compare normalized manifests and payloads on the same toolchain. Do not expect equivalent GPU binaries from different compilers or targets. Modify one texture. Verify that only its derived objects and affected dependencies change. Restore it and require a cache hit. Kill a worker during publication, restart, and verify either the complete old revision or the complete new one. Test missing dependencies, a malformed GLB, paths with spaces and accents, renamed sockets and a disk-full failure.</p>
+</article><article id="06-render"><div class="meta">Chapter 06</div><h1>Rendering pipeline</h1>
+<p>Alpine owns view construction, material semantics, culling, lighting, draw lists, shader code and frame scheduling. The initial backend uses <a href="https://wiki.libsdl.org/SDL3/CategoryGPU">SDL GPU</a>. Establish matching results on Direct3D 12 and Metal before investing in effects or generalizing the graphics abstraction.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#06-render-0">Bring-up sequence</a><a href="#06-render-1">Proposed frame graph</a><a href="#06-render-2">Shader and material contract</a><a href="#06-render-3">Visibility and scale</a><a href="#06-render-4">Frame resource lifetime</a></div></details>
+<a class="link" href="#06-render-0"><h2 id="06-render-0">Bring-up sequence</h2></a>
+<ol>
+<li>Probe supported shader formats, device name and limits. Request the intended driver using <a href="https://wiki.libsdl.org/SDL3/SDL_CreateGPUDevice">SDL's device API</a>. Log the actual selection and active validation settings. Platform acceptance runs fail if they silently use an unintended driver.</li>
+<li>Render a triangle, indexed cube, textured sphere and a moving instanced group. Read back a small test texture after its fence. Verify color space, UV orientation, depth, face winding, alpha and instance indexing.</li>
+<li>Draw a glTF chair under a directional sun. Rotate its parent, add a mirrored test model and compare normals and anchor positions. Exercise an editor viewport texture at a different resolution from the swapchain.</li>
+<li>Add a terrain patch, shadows, fog and foliage. Validate solar direction at three elevations and the readability of shaded snow. Record frame timing with identical camera paths.</li>
+<li>Increase scale after basic parity. Prove 10,000 repeated prop transforms without 10,000 managed draw submissions. Repeat with overdraw-heavy trees and animated carriers. Record CPU and GPU separately.</li>
+</ol>
+<a class="link" href="#06-render-1"><h2 id="06-render-1">Proposed frame graph</h2></a>
+<p>Each pass declares texture or buffer reads, writes, load and store behavior, resolution and compatible formats. Compile a stable dependency order, detect uninitialized reads, overlapping writes and cycles, and expose the graph in the editor. Begin with a fixed pass list and explicit targets. Add transient target reuse only after lifetime tests pass.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Pass</th>
+<th>Inputs</th>
+<th>Outputs and fallback</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Extract and cull</td>
+<td>Completed world view, camera, selected IDs</td>
+<td>Camera-relative matrices, conservative bounds, light lists, material/mesh batches</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Upload</td>
+<td>Dirty mesh pages, textures, skinned poses, compact instance streams</td>
+<td>Device buffers. Retain the previous complete revision on budget overrun.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Sun shadows</td>
+<td>Visible shadow casters, light-space bounds</td>
+<td>Stabilized cascades. Reduce range, count or resolution under GPU pressure.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Depth and opaque</td>
+<td>Terrain, hard surfaces, instanced scenery and masks</td>
+<td>Depth and linear HDR color. Add a depth prepass only if it pays for itself.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Sky and atmosphere</td>
+<td>Sun, depth and horizon</td>
+<td>Sky, aerial perspective and fog with a simpler distance fallback</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Transparent</td>
+<td>Windows, particles, surface effects and decals</td>
+<td>Sorted compositing with bounded particle overdraw</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Post-processing</td>
+<td>HDR color and depth</td>
+<td>Exposure, tone mapping and antialiasing into display color</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Overlays</td>
+<td>Route geometry, gizmos, highlights and UI</td>
+<td>Depth-aware world markings followed by pixel-sharp text and controls</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Present</td>
+<td>Completed player or editor composition</td>
+<td>Swapchain output. Skip rendering when a valid drawable is unavailable.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start with forward shading, one shadowed sun, ambient sky lighting and a capped nearest-light list per cell. For night villages, profile a tiled or clustered light list against the simpler implementation. Add light caching before increasing shadowed local lights. Avoid requiring ray tracing. Keep a material and scene test that passes on both reference systems using the common feature subset.</p>
+<a class="link" href="#06-render-2"><h2 id="06-render-2">Shader and material contract</h2></a>
+<p>Use one HLSL source tree with explicit vertex, fragment and optional compute entry points. Run <a href="https://github.com/libsdl-org/SDL_shadercross">SDL_shadercross</a> or a validated equivalent offline. Initially evaluate DXIL for D3D12 and MSL for Metal, with a target-native Metal library build if needed. MSL translation and final Metal pipeline creation are separate steps. Test shader loading in a clean packaged player. Never assume one output binary works on both drivers.</p>
+<p>Define resource tables per stage. Include slot, kind, array count, sampler pairing, access, uniform offsets and sizes in the cook output. Reflect and compare the compiled result against the expected schema. Enforce <a href="https://wiki.libsdl.org/SDL3/SDL_CreateGPUShader">SDL's stage-specific binding rules</a>, consecutive slot assignments, texture/sampler ordering and backend layout requirements. A mismatch fails the shader build with both expected and observed layouts.</p>
+<p>Use explicit 16-byte groups for frequently updated constant data and an automated CPU/GPU known-value readback test. Define matrix transpose at a single boundary. Start with frame/view data, material constants and per-instance data in distinct blocks. Keep sampled textures, samplers and storage buffers separately declared. A pipeline cache key includes shader content IDs, variant bits, vertex layout, depth and blend state, culling, sample count and target formats. Prewarm common visible permutations during scene load. Count runtime pipeline creation spikes.</p>
+<p>Base materials expose albedo, normal strength, metallic, roughness, ambient occlusion, emission, alpha cutoff and double-sided flags. Use linear lighting. Convert color textures on sample and output exactly once. Store feature switches as variant bits only when they materially change layout or cost. Use constants for ordinary artistic parameters. Show the variant count and reject uncontrolled combinations in CI. A missing optional texture falls back to a named neutral resource. A failed shader recompile retains the previous working material and points to the exact source line.</p>
+<a class="link" href="#06-render-3"><h2 id="06-render-3">Visibility and scale</h2></a>
+<p>Group persistent geometry by spatial cell, submesh, material and level of detail. Frustum-cull cells first, then test individuals in mixed cells. Select a detail level by projected geometric error and use hysteresis to prevent toggling. Use indirect drawing or GPU culling only after validating required backend capabilities and comparing against the CPU path. Keep a conservative CPU fallback for unsupported features.</p>
+<p>Represent a distant chair as a lightweight transform and silhouette. A near chair gains articulated parts, passengers and contact shadows. Maintain phase along the same curve at every distance. Repeated trees use instance variation for wind, tint and scale. Synchronize wind to world position rather than instance array order. Keep cable lines legible at long zoom with screen-space thickness limits and reduce curve samples by projected error. Their precise path and clearance remain authoritative CPU data.</p>
+<p>Choose near and far planes from the active view. Evaluate reversed depth with floating-point depth after baseline parity. Validate decals on slopes, station interiors, distant mountain silhouettes and the transition between skier and regional views. A change to depth convention requires updating picking, sky, shadow tests and debug visualizations together.</p>
+<a class="link" href="#06-render-4"><h2 id="06-render-4">Frame resource lifetime</h2></a>
+<p>Start with three reusable frame contexts, each owning transient upload space, instance lists, readback requests and a completion fence. Reuse a context after completion. If all are busy, measure the wait. Reduce optional streaming pressure before expanding buffering. A frame index alone is insufficient proof of GPU completion.</p>
+<p>Use the window thread for command buffer acquisition, recording, <a href="https://wiki.libsdl.org/SDL3/SDL_WaitAndAcquireGPUSwapchainTexture">swapchain acquisition</a> and submission. A successful acquisition may return no drawable when minimized. Finish outstanding valid commands through the appropriate submission path. Do not retain swapchain textures. Track the <a href="https://wiki.libsdl.org/SDL3/SDL_SubmitGPUCommandBufferAndAcquireFence">submitted fence</a>, release it once retired and never re-use the submitted command buffer. Stage readbacks asynchronously. Label delayed picks with camera, viewport and scene revisions.</p>
+<p>Instrument frame CPU time, actual GPU duration where measurable, wait time, pass cost, pipeline changes, visible instances, material variants, triangle counts, texture residency and bytes uploaded. Where GPU timestamps are unavailable use platform profiling tools and label timing gaps. Never label CPU submission time as GPU time.</p>
+</article><article id="07-world"><div class="meta">Chapter 07</div><h1>Large worlds and terrain</h1>
+<p>The engine must handle a tabletop scene and a 32.768 km square region with the same coordinate rules. A skier can cross a tile boundary at speed while the camera, physical contacts, signs and shadows stay aligned. A distant business continues operating when its meshes unload.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#07-world-0">Coordinates and ownership</a><a href="#07-world-1">Streaming state machine</a><a href="#07-world-2">Mesh and collision agreement</a><a href="#07-world-3">Terrain edit transaction</a><a href="#07-world-4">Reusable curves</a></div></details>
+<a class="link" href="#07-world-0"><h2 id="07-world-0">Coordinates and ownership</h2></a>
+<p>Use a right-handed local frame in meters. SkiGame projects geographic coordinates to a metric east/north grid and maps them to world X = east, Y = elevation, Z = −north. Keep the datum, offsets and inverse transform with the map. Engine geometry accepts metric data only. Authoritative positions stay in doubles or an integer tile plus a local offset. Compute camera-relative positions in double precision before converting to floats.</p>
+<p>For cell width L and world coordinate x, tile index is floor(x/L) and local x is x minus tile index times L. Use floor division for negatives. Half-open intervals assign x = 512 to tile 1 at local 0, and x = −0.01 to tile −1 at local 511.99. Store an explicit outer-boundary rule for the final sample. Validate the four corners, ±512 m and ±16,384 m, with origin shifts both directions.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Worked regional example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Side and area</td>
+<td>32,768 m each side. About 1,074 km².</td>
+</tr>
+<tr>
+<td>Stream tiles</td>
+<td>512 m each side. 64 × 64 gives 4,096 tiles.</td>
+</tr>
+<tr>
+<td>Height samples</td>
+<td>2 m spacing gives 256 intervals and 257 samples per tile edge including the neighbor boundary.</td>
+</tr>
+<tr>
+<td>Full unique grid</td>
+<td>16,385² samples. At two bytes per sample this is about 512 MiB before masks or mesh data.</td>
+</tr>
+<tr>
+<td>Local window</td>
+<td>A 5 × 5 tile CPU window costs about 3.15 MiB in raw 16-bit heights including duplicated borders. It excludes collision, vegetation, mesh and textures.</td>
+</tr>
+<tr>
+<td>Coarse overview</td>
+<td>A resident 32 m grid has 1,025² samples, about 2 MiB raw. Keep conservative min/max bounds and error metadata separately.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Quantize to a shared map-wide vertical scale and offset when 16 bits meet the declared error tolerance. For 4,000 m relief one increment is about 6.1 cm. Use high-precision local edits, stable foundation anchors and explicit structure meshes where finer detail matters. Never rescale each tile independently without guaranteeing identical border reconstruction. Evaluate a common border normal from a one-sample neighbor halo.</p>
+<a class="link" href="#07-world-1"><h2 id="07-world-1">Streaming state machine</h2></a>
+<pre><code class="language-text">Unloaded → Requested → Reading → Decoded → CPU ready
+                                            ├→ Collision ready
+                                            └→ Upload pending → View ready
+All required consumers released → Retiring → Unloaded
+Any job may return Failed or Obsolete with a revision and a reason
+</code></pre>
+<p>Every request includes world, tile, desired resolution, content revision, priority, cancellation token and deadline. Merge matching requests. Permit different resolution requests for overview and nearby play. A completed worker publishes only if the tile generation and required dependencies still match. Retire a stale buffer after the last user has finished. A distant inspector can pin one CPU page without loading its entire visual neighborhood.</p>
+<p>Order work by imminent collision, edited ground, active vehicle path, visible near detail, visible distant detail, then prefetch. Use separate CPU decode, transfer and GPU residency budgets. Track evictions and churn. Start with a two-ring hysteresis policy so oscillating at a border avoids repeat imports. A camera teleport cancels low-priority visual work and requests overview data immediately. It never relocates the live skier or invalidates their collision ring.</p>
+<p>Choose prefetch distance from maximum speed × measured high-percentile load latency, plus braking margin and one patch of safety. At 35 m/s and 0.8 seconds latency this contributes 28 m before margins. If required geometry misses the deadline, hold the local controller at the last valid position and show a loading indicator. Do not let a camera cut conceal a fall through missing geometry.</p>
+<a class="link" href="#07-world-2"><h2 id="07-world-2">Mesh and collision agreement</h2></a>
+<p>Use a hierarchy of regularly sampled patches with precomputed geometric error. Refine when projected error exceeds the target, coarsen at a lower threshold. Constrain adjacent visible detail levels to one step. Use shared edge index patterns or matched border samples to eliminate cracks. Skirts may hide distant seams but must never become collision. Choose the same cell diagonal for collision, height queries and near visual triangles. On bridges and tunnels, evaluate explicit surface layers and a layer ID. A height field alone cannot represent multiple heights along the same vertical line.</p>
+<p>A render view may have its own relative origin. Physics uses a shared local origin near the active controller. At a fixed boundary, shift bodies, joints, contact-query origins and interpolation history by the same delta. Retain world-space positions for controllers, routes, sounds and emitters. Rebuild spatial acceleration data as needed. Exercise multiple views on opposite sides of the world without forcing the physical origin to follow the secondary camera.</p>
+<a class="link" href="#07-world-3"><h2 id="07-world-3">Terrain edit transaction</h2></a>
+<ol>
+<li>Begin a revisioned draft with affected bounds, falloff, strength, brush seed and owner. Sample immutable committed terrain. Keep a sparse before-image of affected samples.</li>
+<li>Preview from an overlay. Expand the affected bounds to include neighbor normals, intersecting spline spans, roads, masks and dependency zones. In game mode request a cost and return-route check from the project.</li>
+<li>On commit, validate the revision set and collect every dependent change. Rebuild CPU surfaces, near visual patches and collision candidates in staging. Reconcile cross-border samples with the designated owner.</li>
+<li>Publish one revision only when required collision and near visual changes are ready. Keep the previous state alive through the handoff. Delay an unsafe update or abort it without partially charging the player. A later far-LOD rebuild may follow with conservative bounds.</li>
+<li>In the editor, reverse the edit using the recorded sample delta and dependency set. In a game session, use project-specific refund and salvage rules. Coalesce each pointer stroke into one command.</li>
+</ol>
+<a class="link" href="#07-world-4"><h2 id="07-world-4">Reusable curves</h2></a>
+<p>Store editable knots, tangents, widths and explicit break points. Bake a double-precision arc-length lookup table by adaptive subdivision using chord and tangent error limits. A vehicle uses traveled distance, not raw curve parameter. Provide stable position, tangent, frame, closest-point query and distance-to-parameter conversion. Handle duplicate knots, zero-length spans, near-vertical tangents and reversals. Construct continuous orientation by transporting the prior normal, with author-controlled roll.</p>
+<p>The engine supplies ribbons, extrusions, frames and conservative swept envelopes. The game implements rope sag, tower options, signed grade, service speeds and passenger schedules. A 7.2-second departure interval must retain its meaning when visual subdivision changes. Compare the CPU path at 1 m intervals with visual attachments and the authored endpoint anchors.</p>
+</article><article id="08-gameplay"><div class="meta">Chapter 08</div><h1>Motion, audio and game UI</h1>
+<p>A game module should be able to request a capsule sweep, play a footstep, animate a door and display a prompt through public services. Each request carries explicit ownership and a world or session identifier. The headless host resolves gameplay consequences without a display or audio device.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#08-gameplay-0">Physics adapter</a><a href="#08-gameplay-1">Animation pipeline</a><a href="#08-gameplay-2">Audio service</a><a href="#08-gameplay-3">Shipping UI</a><a href="#08-gameplay-4">Reusable navigation</a></div></details>
+<a class="link" href="#08-gameplay-0"><h2 id="08-gameplay-0">Physics adapter</h2></a>
+<p>Begin with engine-owned ray, height, overlap and sweep contracts. Evaluate <a href="https://github.com/jrouwe/JoltPhysics">Jolt Physics</a> and a <a href="https://github.com/amerkoleci/JoltPhysicsSharp">C# binding candidate</a> against both desktop targets. Check packaging, collision callback lifetime, character sweeps, height fields, shape replacement during streaming, relative origin shifts and behavior under cancellation. A compatible build on one machine does not settle this choice.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Primitive</th>
+<th>Contract</th>
+<th>Initial conformance test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ray</td>
+<td>Origin, normalized direction, distance, layer mask and ignored handles</td>
+<td>Hit nearest valid triangle and return world distance, normal, material and stable owner</td>
+</tr>
+<tr>
+<td>Sweep</td>
+<td>Shape, pose, motion vector and collision filter</td>
+<td>Prevent a fast skier from passing through a thin closed gate</td>
+</tr>
+<tr>
+<td>Overlap</td>
+<td>Shape, pose and bounded output range</td>
+<td>Detect a trigger on entry once, including after reload</td>
+</tr>
+<tr>
+<td>Body</td>
+<td>Static, dynamic, kinematic or sensor, with owner and layer</td>
+<td>Moving platform carries a rider, leaves the trigger and releases the rider cleanly</td>
+</tr>
+<tr>
+<td>Contact</td>
+<td>Pair, points, relative motion, material and phase</td>
+<td>Deliver begin, stay and end once per game-facing transition</td>
+</tr>
+</tbody>
+</table></div>
+<p>Keep the engine transform authoritative for static and kinematic objects. The physics world owns dynamic poses during a fixed step. Synchronize dynamic results back to ECS once and interpolate for display. Rebuild static shapes in staging and swap them between steps. Never update transforms recursively from a collision callback. Enqueue copied event values and dispatch at the next safe barrier. Use layer filters to exclude decorative instances and avoid thousands of unnecessary rigid bodies.</p>
+<p>For the first player controller use a capsule or a small set of probes, controlled acceleration, slope projection, braking and swept collision. The ski game supplies snow grip, turn behavior, fall recovery and two-ski contact visuals. Gallery Walk uses the same queries with a walking controller, step height and door sensor. Sample moving-platform motion in platform space, preserve exit velocity and test at varied render rates. On missing geometry freeze safely and resume from a valid contact.</p>
+<a class="link" href="#08-gameplay-1"><h2 id="08-gameplay-1">Animation pipeline</h2></a>
+<p>Import joint parents, inverse bind matrices, named clips, sampling tracks and optional event markers. Validate parent ordering, duplicate joint names, missing targets and maximum supported influences. Maintain bind pose as a regression asset. Start with linear translation/scale interpolation, normalized quaternion interpolation and clip crossfades. Give gameplay code explicit control over looping, playback rate and root motion extraction.</p>
+<p>A state contains clip ID, normalized phase, transition duration and blend weights. Preserve transition progress across save if it affects game behavior. Motion driven by a route remains authoritative. Match an unloading animation to a departure event instead of triggering a paid boarding on a visual frame. Skip visual work for distant objects while maintaining time. When they reappear, seek to the correct phase without replaying missed sound or reward events.</p>
+<p>For nearby characters, sample local poses on worker jobs, evaluate parents before children, apply optional contact adjustments and upload a bounded set of joint matrices. Reduce updates for medium-distance characters. Far characters can use simple rigid representations or impostors. A followed visitor retains a valid camera and an attachment frame. For machinery, drive joints and sockets from a timeline linked to traveled distance. Test that a stopped line freezes the carrier and wheel positions together.</p>
+<a class="link" href="#08-gameplay-2"><h2 id="08-gameplay-2">Audio service</h2></a>
+<p>Adopt a platform audio device through the host adapter. Keep the mixer independent of game business time. Initial settings are 48 kHz internal mixing, stereo output and a tunable voice budget. Measure actual buffer latency and underrun counts on both platforms. Decode small repeated effects ahead of time. Stream long ambience or original music through bounded queues. Maintain a silent fallback with equivalent event bookkeeping.</p>
+<ul>
+<li>A sound command contains a stable event ID, resource key, start time, bus, optional entity, gain and spatial mode. Deduplicate one-shot commands on replay and restore loops from logical state.</li>
+<li>Separate UI, ambience, machinery, voices, effects and music buses. Support mute, volume, ducking, dynamic range presets, captions and pause behavior. Preserve user settings independently of a project save.</li>
+<li>Rank voices by importance, listener distance and audibility. A critical alert always has a visual counterpart. Cull a far motor or merge a crowd bed before dropping a nearby safety cue.</li>
+<li>Listeners follow the active camera. Rebase emitter and listener positions consistently. Smooth perspective switches between overhead view and cabin. Do not fast-forward audible pitch with the management clock.</li>
+<li>For E8, support ordinary WAV assets, loop points, attenuation, simple occlusion and fades. A second codec, environmental reverb and advanced mixing are separate decisions. Never require audio assets or libraries in a pure accounting test.</li>
+</ul>
+<a class="link" href="#08-gameplay-3"><h2 id="08-gameplay-3">Shipping UI</h2></a>
+<p>Use a lightweight runtime UI layer with a retained tree for layout, input and accessibility, then batch generated quads and glyphs through the renderer. The editor can use an immediate-mode widget library independently. The player must launch without desktop editor libraries.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Initial contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Layout</td>
+<td>Logical points, safe areas, anchors, padding, minimum and maximum size, vertical/horizontal flow, clipping and scroll containers</td>
+</tr>
+<tr>
+<td>Controls</td>
+<td>Text, icon, button, toggle, slider, text field, menu, list, panel, tooltip, dialog and viewport overlay</td>
+</tr>
+<tr>
+<td>Text</td>
+<td>Font fallback, shaping through a validated text library, glyph atlas, wrapping, ellipsis, localization keys, locale-aware numbers and plural rules</td>
+</tr>
+<tr>
+<td>Bindings</td>
+<td>Read immutable view models. A control submits an intention with the expected world revision and waits for acknowledgment.</td>
+</tr>
+<tr>
+<td>Navigation</td>
+<td>Explicit focus rings, keyboard traversal, pointer capture, remappable actions, accessible labels and Escape behavior</td>
+</tr>
+<tr>
+<td>Performance</td>
+<td>Invalidate affected subtrees on change. Virtualize long data lists. Cache static glyph runs and batch adjacent draws by texture, clip and blend mode.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The initial resort HUD contains clock controls, money, build entry, current selection, a numeric estimate and alerts. Support 80–180% scaling. At small resolutions collapse panels into tabs. Keep the primary action, current cost and cancel visible. Test on a laptop with a trackpad, long translated text, missing glyphs, muted audio and color removed. Scrolling a panel must never move the camera below it.</p>
+<a class="link" href="#08-gameplay-4"><h2 id="08-gameplay-4">Reusable navigation</h2></a>
+<p>Offer typed directed graph storage, immutable revision snapshots, filtered reachability, shortest-path search and bulk reverse searches. The caller owns eligibility and edge costs. Use nonnegative cost units, deterministic tie-breaking and a bounded search result with complete, unreachable, stale and deferred states. Stale paths must be checked before traversal. An asynchronous response carries graph revision, request ID and caller generation. A path returned to a deleted entity is discarded.</p>
+<p>Gallery Walk tests an opening and closing door link. The ski game adds ticket permissions, reserved capacity, closing times, abilities, fallback routes and emergency policies. Keep high-frequency local avoidance visual where possible. Use simulation occupancy for actual congestion so graphics settings cannot change admission.</p>
+</article><article id="09-editor"><div class="meta">Chapter 09</div><h1>Editor workspace</h1>
+<p>The editor is a reusable visual application for developing games. Its core unit of work is a durable edit to a document. Its first usability target is for a developer to create, inspect, play, change and ship a small 3D scene without editing its raw JSON.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#09-editor-0">Workspace at a glance</a><a href="#09-editor-1">Default arrangement</a><a href="#09-editor-2">Project and document flow</a><a href="#09-editor-3">Input and command model</a><a href="#09-editor-4">Usability gates</a></div></details>
+<a class="link" href="#09-editor-0"><h2 id="09-editor-0">Workspace at a glance</h2></a>
+<p>The desktop schematic below maps the default workspace. In the HTML edition, select a region to read its responsibilities. This is a specification mockup.</p>
+<div class="wire" role="group" aria-label="Editor workspace specification">
+<style>
+.wire{background:#121c2c;color:#c6d5e4;border-radius:12px;padding:12px;margin:20px auto;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.wire .bar{display:flex;align-items:center;justify-content:space-between;padding:3px 4px 11px;font-size:12px;gap:12px}
+.wire .tag{font-size:10px;font-weight:700;letter-spacing:1.6px;color:#93ece2}
+.wire .grid{display:grid;grid-template-columns:22fr 52fr 26fr;gap:6px}
+.wire button{border:1px solid #3c5265;color:#d4e1f1;background:#202e40;display:flex;min-width:0;gap:7px;flex-direction:column;align-items:stretch;text-align:left;border-radius:6px;padding:10px;overflow:hidden;font-size:12px;font-weight:450}
+.wire button:hover,.wire button[aria-pressed=true]{border-color:#86ead8;background:#253d4d}
+.wire button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #86ead8}
+.wire b{color:#f3f8ff;font-size:13px}
+.wire .full{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap}
+.wire .sel{background:#38576a;color:#a8ffef;border-radius:3px;padding:3px 6px}
+.wire .field{font:11px/1.5 ui-monospace,monospace;background:#162335;color:#bbd4e3;padding:3px 6px;border-radius:3px}
+.wire .dim{color:#9eb7cd}
+.wire svg{position:static;width:100%;height:auto;opacity:1;border-radius:4px}
+.wire .answer{background:#ecf7f5;color:#152e43;border-radius:6px;margin-top:12px;padding:14px;font-size:15px;line-height:1.5}
+.wire .answer strong{display:block;color:#12695e;font-size:13px;letter-spacing:.03em;margin-bottom:4px}
+@media(max-width:680px){
+.wire .grid{grid-template-columns:1fr 1fr}.wire .vp{grid-row:2;grid-column:1/-1}
+.wire .full{gap:7px}.wire button{padding:7px}.wire .bar{font-size:11px}}
+</style>
+<div class="bar"><span class="tag">ALPINE &nbsp; / &nbsp; WORKSPACE</span><span>Gallery Walk &nbsp; · &nbsp; Edit mode</span></div>
+<div class="grid">
+<button type="button" class="full" data-note="The command registry powers menus, shortcuts and automation. Play freezes the staged document revisions and launches a separate player. Pause and Step display the last acknowledged tick."><b>Toolbar</b><span>Move &nbsp; Rotate &nbsp; Scale</span><span class="sel">Local · 0.25 m</span><span>▶ Play &nbsp; Ⅱ Pause &nbsp; ▸| Step</span></button>
+<button type="button" data-note="Select a stable object ID, drag to reparent or isolate an instance. A parent cycle is rejected before the document changes. The active selection also drives the viewport outline and inspector."><b>Hierarchy</b><span>▾ Gallery</span><span>　▾ East wing</span><span class="sel">　 East Door</span><span>　　 Handle</span><span>　 Pressure plate</span><span>　 Sun</span><span>　 Entry camera</span></button>
+<button type="button" class="vp" aria-pressed="true" data-note="Frame East Door, grab its hinge and snap to the wall. The preview uses a temporary transform. Releasing the pointer writes one reversible command. Escape restores the original pose."><b>Scene viewport</b>
+<svg viewBox="0 0 400 240" aria-hidden="true">
+<defs><pattern id="grid" width="30" height="20" patternUnits="userSpaceOnUse"><path d="M0 0H30V20" fill="none" stroke="#394d61" stroke-width="1"/></pattern></defs>
+<rect width="400" height="240" fill="#152335"/><rect width="400" height="240" fill="url(#grid)"/>
+<path fill="#3c5267" d="M0 158L260 111L400 175V240H0Z"/><path fill="#8597a8" d="M16 150V37L260 8V114Z"/>
+<path fill="#586e85" d="M260 8L387 48V176L260 114Z"/>
+<path fill="#556a7d" d="M16 150L260 114L387 176L150 228Z"/>
+<g fill="none" stroke="#9bb3c4" stroke-width=".8" opacity=".8"><path d="M70 142L203 216M128 133L259 204M192 124L320 191M49 169L294 131M82 187L325 146M118 207L357 161"/></g>
+<path fill="#1e3348" d="M142 132V50L210 41V121Z"/><path fill="#1e6a71" stroke="#83ffe0" stroke-width="2" d="M142 132V50L203 73V160Z"/>
+<circle cx="192" cy="111" r="3" fill="#ffc77e"/>
+<path fill="#355266" stroke="#abbfd4" d="M222 182L264 174L286 186L244 195Z"/>
+<g stroke-width="3" fill="none"><path stroke="#66e3aa" d="M142 132V64l-4 7m4-7 4 7"/><path stroke="#ff9e7f" d="M142 132L219 120l-8-3m8 3-7 6"/><path stroke="#78b8ff" d="M142 132l-40 26 9-1m-9 1 4-9"/></g><circle cx="142" cy="132" r="4" fill="white"/>
+</svg><span class="dim">Perspective &nbsp; · &nbsp; Lit &nbsp; · &nbsp; East Door</span></button>
+<button type="button" data-note="The inspector knows that the stored angle uses radians. It presents degrees, highlights any prefab overrides and validates each edit before committing. A pinned inspector keeps its target when the hierarchy selection changes."><b>Inspector</b><span class="sel">East Door</span><span>▾ Transform</span><span class="field">3.0　 0　 −6.0</span><span>▾ Hinge</span><span class="field">Axis　 +Y</span><span class="field">Open　 90°</span><span class="dim">1 override</span></button>
+<button type="button" class="full" data-note="Search by type or tag, inspect dependencies, then drag a new mesh onto the selected slot. Reimport preserves the asset ID and checks the hinge socket. Errors keep the prior working model available."><b>Assets</b><span class="sel">Door.glb</span><span>Brass.mat</span><span>Gallery.scene</span><span>Latch.wav</span></button>
+<button type="button" class="full" data-note="Choose a build or play session, locate the slowest frame, inspect its job timeline and jump to a referenced asset. A report names the platform, revisions and capture settings so it can be reproduced."><b>Diagnostics</b><span>Console</span><span>Profiler</span><span>Build report</span><span class="dim">No active capture</span></button>
+</div>
+<div class="answer" aria-live="polite"><strong>Scene viewport</strong><span>Frame East Door, grab its hinge and snap to the wall. The preview uses a temporary transform. Releasing the pointer writes one reversible command. Escape restores the original pose.</span></div>
+<script>
+for(const button of document.querySelectorAll('.wire button')){
+ button.addEventListener('click',()=>{
+  for(const other of document.querySelectorAll('.wire button'))other.setAttribute('aria-pressed',String(other===button))
+  document.querySelector('.wire .answer strong').textContent=button.querySelector('b').textContent
+  document.querySelector('.wire .answer span').textContent=button.dataset.note
+ })
+}
+</script>
+</div>
+
+<a class="link" href="#09-editor-1"><h2 id="09-editor-1">Default arrangement</h2></a>
+<p>Use a single native window with a docked interface initially. Evaluate <a href="https://github.com/ocornut/imgui">Dear ImGui</a>, its <a href="https://github.com/ocornut/imgui/wiki/Getting-Started">SDL3 and SDL GPU examples</a> and <a href="https://github.com/HexaEngine/Hexa.NET.ImGui">Hexa.NET.ImGui</a>. Validate Apple Silicon and Windows native packages, docking, high-DPI fonts, clipboard, text composition, renderer state restoration and keyboard navigation before committing to the wrapper. Keep editor commands and documents independent of widget code.</p>
+<p>At 1440 × 900 logical points propose a 32-point menu, 42-point toolbar, 24-point status bar, 235-point hierarchy, 310-point inspector and 215-point bottom dock. Let the viewport take the remainder. At 1280 × 720, collapse the bottom dock on demand and share a side panel between hierarchy and inspector. Focusing the viewport maximizes it temporarily. Keep a reset-layout command in both menu and command search.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Purpose</th>
+<th>Important failure and recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project chooser</td>
+<td>Recent projects, new template, locate directory, pinned SDK, compatibility and trust</td>
+<td>Missing SDK shows the exact release and repair action. Untrusted project opens metadata-only.</td>
+</tr>
+<tr>
+<td>Menu and command search</td>
+<td>File, Edit, Create, Assets, Scene, Build, Tools, Window and Help</td>
+<td>Disabled command explains unmet preconditions. Search can reveal a hidden panel.</td>
+</tr>
+<tr>
+<td>Toolbar</td>
+<td>Selection, transform, coordinate space, pivot, snap, play, pause, step and stop</td>
+<td>Tool conflict offers commit, cancel or return to the captured tool.</td>
+</tr>
+<tr>
+<td>Hierarchy</td>
+<td>Active scene, nested objects, visibility, lock, search and component filters</td>
+<td>Duplicate names show full paths. An attempted parenting cycle changes nothing.</td>
+</tr>
+<tr>
+<td>Viewport</td>
+<td>Perspective and orthographic editing, overlays, navigation, gizmos and picking</td>
+<td>Missing content has bounded placeholders and an issue link. Reset view recovers from invalid camera values.</td>
+</tr>
+<tr>
+<td>Inspector</td>
+<td>Selection summary, component groups, mixed values, references, overrides, reset and validation</td>
+<td>Invalid input stays visible with units and an explanation. An invalid edit cannot silently update the object.</td>
+</tr>
+<tr>
+<td>Content browser</td>
+<td>Folders, type and tag filters, thumbnails, references, reimport and creation</td>
+<td>A stale resource shows the last valid preview and import error.</td>
+</tr>
+<tr>
+<td>Lower tools</td>
+<td>Console, tasks, profiler, timeline, dependencies and build report</td>
+<td>Errors link to the originating object or source file. Background work can be canceled where safe.</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>Active project, branch if known, dirty state, tasks, target, time and memory</td>
+<td>Local engine overrides and play-world selection remain visible across layouts.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Persist personal layouts by panel type ID and monitor configuration in per-user storage. Include Layout, Materials, Animation and Performance presets. Validate restored bounds. A missing plugin panel becomes a recoverable placeholder. Personal camera bookmarks and shortcuts stay outside source scenes. Shared bookmarks require an explicit save to a project document.</p>
+<a class="link" href="#09-editor-2"><h2 id="09-editor-2">Project and document flow</h2></a>
+<ol>
+<li><strong>New.</strong> Select empty 3D, test harness or Gallery Walk. Choose directory and stable project ID. Show created files and targets. Refuse to overwrite an unrelated project. Stage a complete template before installing it.</li>
+<li><strong>Open.</strong> Parse the manifest, check toolchain and trust, show import progress and activate the last safe scene. Allow partial inspection while noncritical previews build. Required import failures block Play with a list of fixes.</li>
+<li><strong>Work.</strong> Keep one active scene document at E8. Allow independent material and prefab documents with a visible scope path. Each has a dirty revision, saved revision, undo history and recovery journal. Switching a tab never commits an invalid control implicitly.</li>
+<li><strong>Save.</strong> Validate fields, normalize serialization, compare the last-known disk generation and stage a replacement. Preserve unknown components. Mark clean only after durable publication. Save All lists every changed document and any cross-document operation.</li>
+<li><strong>Close.</strong> Show unsaved documents, active imports and running play sessions. Save selected, discard selected or cancel. Cancel returns to the previous focus. A suspended import can resume from valid cached results.</li>
+</ol>
+<a class="link" href="#09-editor-3"><h2 id="09-editor-3">Input and command model</h2></a>
+<p>Each action has a stable command ID, label, icon, contexts, shortcut, eligibility predicate, execute handler and result message. Expose the same action through menu, palette, context menu, toolbar and automation. Keep shortcuts configurable. Default to Ctrl on Windows and Command on macOS for application actions. OS and text-entry shortcuts take precedence.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Default</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Search commands</td>
+<td>Ctrl/Cmd + Shift + P</td>
+<td>Entire editor</td>
+</tr>
+<tr>
+<td>Save, Save All</td>
+<td>Ctrl/Cmd + S, Ctrl/Cmd + Shift + S</td>
+<td>Current document, all dirty documents</td>
+</tr>
+<tr>
+<td>Undo, redo, duplicate</td>
+<td>Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z, Ctrl/Cmd + D</td>
+<td>Active document and its transaction history</td>
+</tr>
+<tr>
+<td>Select, move, rotate, scale</td>
+<td>Q, W, E, R</td>
+<td>Focused edit viewport outside navigation mode</td>
+</tr>
+<tr>
+<td>Frame selection, maximize view</td>
+<td>F, Shift + Space</td>
+<td>Focused viewport</td>
+</tr>
+<tr>
+<td>Play or stop, pause, single-step</td>
+<td>F5, F6, F7</td>
+<td>Session, with clickable controls for laptop keyboards</td>
+</tr>
+<tr>
+<td>Cancel</td>
+<td>Escape</td>
+<td>Nearest active capture, then modal, then tool</td>
+</tr>
+<tr>
+<td>Orbit, pan, zoom</td>
+<td>Alt/Option-drag, Shift + Alt/Option-drag, scroll or pinch</td>
+<td>Viewport, including trackpad alternatives</td>
+</tr>
+</tbody>
+</table></div>
+<p>Maintain distinct modes for scene editing, prefab isolation, asset preview, active play and paused inspection. Style the viewport border, title and status text accordingly. Playing a scene must never redirect Save to the runtime world. A panel pinned to an asset stays pinned when scene selection changes.</p>
+<a class="link" href="#09-editor-4"><h2 id="09-editor-4">Usability gates</h2></a>
+<p>Have a new user create a project, import a mesh, assign a material, duplicate and align it, save, run, stop and reopen. Watch for irreversible confusion about selection, focus or play state. Aim for completion in ten minutes using only inline hints. Repeat on a Mac trackpad and on a Windows machine with display scaling. Simulate a missing monitor, a corrupt layout, a lost plugin and a crash during Save All. Verify a working recovery path without hand-editing configuration files.</p>
+</article><article id="10-editing"><div class="meta">Chapter 10</div><h1>Selection, edits and recovery</h1>
+<p>All changes pass through the document model. A gizmo, numeric field, plugin and test script must produce the same validated change. The editor must support a three-second drag over thousands of terrain samples with one undo step, and an interrupted save must leave a usable document.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#10-editing-0">Selection and picking</a><a href="#10-editing-1">Manipulators</a><a href="#10-editing-2">Command protocol</a><a href="#10-editing-3">Inspector behavior</a><a href="#10-editing-4">Save conflicts and recovery</a></div></details>
+<a class="link" href="#10-editing-0"><h2 id="10-editing-0">Selection and picking</h2></a>
+<p>Represent selection as ordered stable object references with one active item, selection scope and revision. Hierarchy and viewport observe that same collection. A pinned inspector has a separate explicit target. Single-click replaces, modifier-click toggles and Shift selects ranges in the hierarchy. Marquee defaults to visible objects. Provide an explicit through-selection option. Hidden, locked and helper-only objects follow separate filters. Selecting a prefab first selects its root, with a second explicit action to select a child or enter isolation.</p>
+<p>Use a CPU ray against bounds and simple geometry for immediate feedback. Add a GPU ID pass where precise picking is needed. Encode frame-local IDs into an integer target and map them through the frame's immutable table. Convert logical pointer coordinates to physical viewport pixels with render scale, panel offsets, origin direction and high-DPI conversion. Inspector selection is authoritative only after validating object generation, camera revision, scene and request. Discard a delayed result if the user moved on. A transparent window can offer a cycle-through list.</p>
+<p>A selected object outside the streamed area retains its identity in the hierarchy. <strong>Frame selection</strong> requests its bounds and a preview. Allow editing name and metadata while the mesh loads. Disable operations requiring missing anchors with a visible reason. Deleting a selection picks the nearest surviving parent after commit. Undo restores the previous selection and active object.</p>
+<a class="link" href="#10-editing-1"><h2 id="10-editing-1">Manipulators</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Proposed behavior</th>
+<th>Special cases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Translate</td>
+<td>Axis, plane and free move with local/world modes and typed distance</td>
+<td>Near-parallel rays use a stable screen-space fallback. Preserve signed direction.</td>
+</tr>
+<tr>
+<td>Rotate</td>
+<td>Axis rings, trackball and typed angle with optional 15° snap</td>
+<td>Use accumulated angle across wraparound and quaternion storage. Avoid Euler flips on commit.</td>
+</tr>
+<tr>
+<td>Scale</td>
+<td>Uniform or per-axis with numeric multipliers</td>
+<td>Reject zero. Explicitly confirm reflection and flag unsupported negative collider scale.</td>
+</tr>
+<tr>
+<td>Place</td>
+<td>Snap bottom, pivot, socket, grid, surface or vertex</td>
+<td>Ignore selected shapes in hit tests. Show compatible and incompatible sockets.</td>
+</tr>
+<tr>
+<td>Multi-edit</td>
+<td>Active pivot, selection center or individual origins</td>
+<td>Transform selected roots once. Children of selected parents inherit exactly once.</td>
+</tr>
+<tr>
+<td>Spline</td>
+<td>Move tangent, split segment, smooth, break handle and edit left/right offsets</td>
+<td>Preserve knot IDs where possible. Reject self-intersection when the tool requires a simple boundary.</td>
+</tr>
+<tr>
+<td>Terrain</td>
+<td>Radius, falloff, strength, target elevation and stroke preview</td>
+<td>Include the border halo in the before-image. Preview never modifies committed samples.</td>
+</tr>
+</tbody>
+</table></div>
+<p>At pointer-down, capture the initial selection, transforms, pivot, tool options, camera, snap basis and participating revisions. Derive every preview from that captured state. Avoid compounding floating-point error across events. Temporarily constrain by axis or plane, type exact amounts with units and preview the transformed bounds. On focus loss cancel the drag and return to the last committed state. Screen-space handles keep consistent size at different camera distances.</p>
+<a class="link" href="#10-editing-2"><h2 id="10-editing-2">Command protocol</h2></a>
+<pre><code class="language-text">EditIntent
+  commandId, transactionId, schemaVersion, actionType
+  affectedDocumentIds, expectedRevisionByDocument
+  targetRefs, operationPayload, activeSelection
+
+Prepare(intent, readView)
+  → ValidatedPatch(before, after, dependencies, dirtyBounds, selectionAfter)
+  → or Rejection(field, reason, suggestedFix)
+
+Preview(patch) → transient geometry and inspector values
+Commit(patch)  → new revisions, one history entry, change notifications
+Undo(entry)    → validate preconditions, apply inverse, new revisions
+Redo(entry)    → validate preconditions, apply forward, new revisions
+</code></pre>
+<p>A document revision increases even when undo restores an older value. Compute dirty state from content identity against the saved revision. Store stable references and minimal field changes, plus before-images for deletions and brush strokes. Do not retain direct pointers to components or prior graphics resources in history. A new successful command after undo discards the redo branch. A rejection or cancel does not.</p>
+<p>A history entry owns all affected documents. Acquire document edit rights in stable ID order. Check every expected revision before modifying any. Apply changes to a staging view, validate relationships and readiness, then publish all document revisions together. Changes to derived data trigger rebuilds from that revision. If another edit invalidates it, obsolete jobs may complete but cannot publish. Avoid undoing unrelated work across tabs. Present the list of affected documents for multi-document inverses.</p>
+<p>Start with a per-project 256 MiB undo budget. Compress large deltas or spill them to the session journal. Show estimated storage before a destructive bulk operation. If a valid inverse cannot be retained, offer a named checkpoint before continuing or cancel. An undo budget must never silently turn a reversible action into an irreversible one.</p>
+<a class="link" href="#10-editing-3"><h2 id="10-editing-3">Inspector behavior</h2></a>
+<p>Build controls from the schema descriptors in the <a href="#04-scenes">scene contract</a>. Use labeled units, ranges, description, mixed-value indicator and explicit unset/default state. Group related fields into collapsible sections with search. Add reference pickers, a dependency jump, copy path, reset-to-inherited, copy component and paste-compatible-values commands. Custom controls must produce ordinary edit intents.</p>
+<p>For multiple objects, display common fields. Editing a single coordinate changes only that axis. Relative operations preserve offsets. If one selected object rejects a value, show which one and leave all unchanged. Offer a filtered selection of compatible objects as a separate user action. A read-only live field displays its source system, last tick and whether an authorized debug command exists.</p>
+<a class="link" href="#10-editing-4"><h2 id="10-editing-4">Save conflicts and recovery</h2></a>
+<p>After every committed edit, journal the transaction ID, base content identity and patch. Flush on a bounded interval and before deactivation or play. Show the last recoverable revision separately from the last saved file. Periodically compact into a checkpoint plus later patches. Store recovery data per user and project outside source control.</p>
+<p>For Save All, write and verify candidate documents, persist a transaction manifest with previous and proposed versions, then replace files. Mark completion only after all replacements succeed. File systems do not make a sequence of replacements atomic. On startup, inspect the manifest and finish or roll back the entire set using the retained previous versions. Block import publication until consistent. Present recovered work as a separate comparison against disk.</p>
+<p>When an external edit appears, automatically reload a clean document after preserving selection. For a dirty one, compare saved base, disk and local values by stable ID. Merge disjoint changes. Conflicting fields offer keep local, take disk or save a separate copy. A deleted referenced object remains a visible broken reference until addressed. Test two simultaneous editors, an external rename, full storage, a crash between replacements and a stale plugin command.</p>
+</article><article id="11-tools"><div class="meta">Chapter 11</div><h1>Authoring tools and extensions</h1>
+<p>The engine ships a common set of tools. Each project can register its own inspectors, data validators, preview overlays and test scenarios. A mountain-specific tool should disappear when opening Gallery Walk.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#11-tools-0">Content browser</a><a href="#11-tools-1">Specialist tool specifications</a><a href="#11-tools-2">Authoring terrain at scale</a><a href="#11-tools-3">Project extension contract</a><a href="#11-tools-4">Worked example — opening a lift model</a></div></details>
+<a class="link" href="#11-tools-0"><h2 id="11-tools-0">Content browser</h2></a>
+<p>Support folder navigation, collection tags, type search, recent items, pinned folders, grid/list modes and adjustable preview size. Each row exposes asset ID, state, source, derived size, warnings and direct dependency count. Thumbnails are generated in a controlled preview scene and cached by revision, view settings and target profile. A failed thumbnail leaves the asset usable.</p>
+<p>Dragging a model into a scene previews a placed instance and commits once. A material dropped on geometry highlights the affected slot before acceptance. A texture dropped onto a material offers compatible inputs. Moving an asset updates its sidecar within one operation. <strong>Find uses</strong> follows direct and transitive references. Delete shows all affected documents, replacement choices and source-control implications. For E8 move assets to a recoverable project trash area before permanent removal. Broken required references prevent export.</p>
+<a class="link" href="#11-tools-1"><h2 id="11-tools-1">Specialist tool specifications</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>E8 interactions</th>
+<th>Validation and visible feedback</th>
+<th>Expansion after evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mesh and sockets</td>
+<td>Orbit, frame, pivot, scale, material slots, normals, triangles, socket names and local axes</td>
+<td>Degenerate faces, wrong units, duplicate sockets, missing normals, bounds and estimated bytes</td>
+<td>LOD generation and collision-authoring suite</td>
+</tr>
+<tr>
+<td>Materials</td>
+<td>Scalar and color controls, texture drop zones, UV transform, preview sphere/plane/selected mesh</td>
+<td>Show sRGB, normal mapping, transparency, binding errors, active variant and shader output</td>
+<td>Node graph compiled to the same material contract</td>
+</tr>
+<tr>
+<td>Lights and sky</td>
+<td>Sun angle, tint, intensity, shadow range, ambient, fog and exposure</td>
+<td>Compare light-only and final views, highlight clipped whites, show cascade boundaries</td>
+<td>Time-of-day curves, localized probes and presets</td>
+</tr>
+<tr>
+<td>Animation</td>
+<td>Clip browser, scrub, play, loop, speed, skeleton overlay, marker track and root preview</td>
+<td>Display missing tracks, bind pose, event IDs and mismatched rigs</td>
+<td>Multi-track blend and state graph editor</td>
+</tr>
+<tr>
+<td>Sound</td>
+<td>Waveform, audition, loop range, attenuation radius, bus and mute</td>
+<td>Invalid loop boundaries, stream cost and peak indicators</td>
+<td>Mixer automation and richer environmental acoustics</td>
+</tr>
+<tr>
+<td>UI preview</td>
+<td>Switch resolution, safe area, text scale, language, focus order and theme</td>
+<td>Bounds violations, clipped strings, missing glyphs and obscured primary actions</td>
+<td>Drag-and-drop layout authoring with constraints</td>
+</tr>
+<tr>
+<td>Terrain</td>
+<td>Height brush, flatten, smooth, restore, mask, slope view, cross-section and tile borders</td>
+<td>Delta volume, clipped boundaries, revision conflicts and collision status</td>
+<td>Layer reordering, erosion recipes and procedural graph</td>
+</tr>
+<tr>
+<td>Curves</td>
+<td>Knot insertion, tangent modes, arc length, ribbon width, profile and snapping</td>
+<td>Radius, segment length, intersections, discontinuities and missing links</td>
+<td>Reusable cross-sections, junction authoring and procedural extrusion rules</td>
+</tr>
+</tbody>
+</table></div>
+<p>For E8 most of these are compact inspectors using one shared preview viewport, transport bar and validation pane. A dedicated window is justified only when the workflow cannot be completed in that space. The first release needs inspection and predictable editing. It does not need to replace a modeling application or a digital audio workstation.</p>
+<a class="link" href="#11-tools-2"><h2 id="11-tools-2">Authoring terrain at scale</h2></a>
+<p>A tiled authoring view loads a low-resolution overview first. Draw editable boundaries, neighboring tiles, brush extent, current source datum and pending work. Smooth strength by traveled distance so a slow machine produces the same stroke for the same path. Store resampled brush centers, pressure, falloff, affected tile revisions and the final quantized delta. The committed delta is authoritative for undo and migration.</p>
+<p>A cross-section has a synchronized distance cursor, elevation, slope and width readout. Selecting a portion in the profile highlights the corresponding geometry. Dragging a control updates the preview and invalidates only intersecting derived layers. Offer <strong>Compare committed</strong> while holding a key. On release restore the preview exactly. Show a pending indicator while safety-critical collision rebuilds. Mark incompatible assets and expose a camera jump to each conflict.</p>
+<a class="link" href="#11-tools-3"><h2 id="11-tools-3">Project extension contract</h2></a>
+<p>A trusted extension registers a unique namespace, compatible editor API range, typed document schemas, contributions and entry point. Register once after the project opens and dispose all subscriptions at close. Maintain a list of what each extension owns. A duplicate panel ID is a startup error for that extension, with the rest of the editor remaining available.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Contribution</th>
+<th>Receives</th>
+<th>May return</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inspector factory</td>
+<td>Schema and read-only property view</td>
+<td>Widgets and typed change requests</td>
+</tr>
+<tr>
+<td>Viewport tool</td>
+<td>Immutable view, logical pointer events, snapping and geometry queries</td>
+<td>Transient drawing, cursor state and preview or commit request</td>
+</tr>
+<tr>
+<td>Validator</td>
+<td>Revisioned CPU document and dependency set</td>
+<td>Severity, rule ID, field path, object reference, explanation and proposed repair</td>
+</tr>
+<tr>
+<td>Importer</td>
+<td>Declared source, typed settings and bounded staging context</td>
+<td>Derived files, dependency IDs and source mapping</td>
+</tr>
+<tr>
+<td>Build step</td>
+<td>Target, read-only manifest and private output path</td>
+<td>Declared artifacts or structured failure</td>
+</tr>
+<tr>
+<td>Scenario provider</td>
+<td>Named fixture, seed, tick range and proposed assertions</td>
+<td>Test report and optional camera bookmarks</td>
+</tr>
+</tbody>
+</table></div>
+<p>Proposed extension registration, shown as pseudocode.</p>
+<pre><code class="language-text">module SkiGame.Editor
+  requires EditorApi 1.x
+  inspector  "ski.liftModel"      → LiftCatalogInspector
+  tool       "ski.lineProfile"    → SupportAndClearanceTool
+  validator  "ski.safeReturn"     → SkillReturnValidator
+  importer   "ski.geoRecipe"      → OfflineMapCompiler
+  scenario   "ski.ridgeClosure"   → NoonClosureFixture
+</code></pre>
+<p>The game extension calls the same pure validators as the shipping construction UI. Shared validators take serializable data and return reason codes. The editor renders profile warnings and jump links. The game presents player-facing language and cost alternatives. No gameplay assembly imports the editor control types.</p>
+<a class="link" href="#11-tools-4"><h2 id="11-tools-4">Worked example — opening a lift model</h2></a>
+<ol>
+<li>Import an original chair mesh and inspect meter scale. Assign material slots for metal, seat and canopy. Set a carrier pivot and two attachment frames.</li>
+<li>Open the project-specific lift catalog inspector. Select a compatible terminal and support family. Specify seat count, allowed speed range and clearance envelope. Validate that all required sockets exist.</li>
+<li>Draw a test line over a tile edge. The engine provides distance and orientation samples. The extension adds sag, towers, sweep envelopes and boarding rules. Move a tower and compare updated spans.</li>
+<li>Save the model as a reusable catalog asset. Mark its compatibility set and create a thumbnail. The editor runs a CPU validator before cooking. A missing exit marker points directly to its source asset and field.</li>
+<li>Launch a test session with a fixed seed. Observe a saturated queue, stop operation, adjust the fixture and repeat. Compare integer seat totals and hold the camera at the same marker for a visual comparison.</li>
+<li>Reimport a remodeled chair with a renamed attachment. Require a mapping or restoration before publication. Verify no published blueprint silently loses its carrier connection.</li>
+<li>Open Gallery Walk. Verify that neither the lift catalog nor any ski-specific menu item, component, default project file or worker is loaded.</li>
+</ol>
+</article><article id="12-play"><div class="meta">Chapter 12</div><h1>Play mode and diagnostics</h1>
+<p>Pressing Play must test the actual player and project modules. A preview world inside the editor is useful for materials and animation. It must never become a second implementation of game behavior.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#12-play-0">Session lifecycle</a><a href="#12-play-1">Control and inspection protocol</a><a href="#12-play-2">Reload and extension safety</a><a href="#12-play-3">Profiler and console</a><a href="#12-play-4">Automated editor checks</a></div></details>
+<a class="link" href="#12-play-0"><h2 id="12-play-0">Session lifecycle</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Entry action</th>
+<th>Permitted next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Editing</td>
+<td>Display the document world and pending validations</td>
+<td>Validate and prepare, or edit</td>
+</tr>
+<tr>
+<td>Preparing</td>
+<td>Freeze a revision list, stage unsaved documents, check build dependencies</td>
+<td>Build or return to Editing with linked errors</td>
+</tr>
+<tr>
+<td>Launching</td>
+<td>Start an isolated development player with a private session directory</td>
+<td>Negotiate capabilities or report startup failure</td>
+</tr>
+<tr>
+<td>Running</td>
+<td>Display session ID, active build, tick, live selection and status</td>
+<td>Pause, request a checkpoint, inspect or stop</td>
+</tr>
+<tr>
+<td>Paused</td>
+<td>Acknowledge exact tick, motion step and outstanding pause reasons</td>
+<td>Single-step, issue allowed debug commands, resume or stop</td>
+</tr>
+<tr>
+<td>Stopping</td>
+<td>Flush requested captures, close diagnostic channels, wait for the owned child</td>
+<td>Return to authoring and show a summary</td>
+</tr>
+<tr>
+<td>Faulted</td>
+<td>Preserve last events, logs, project revision and available crash artifacts</td>
+<td>Dismiss, relaunch, or reopen a matching checkpoint</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use a separate player window at E8. Embedding it is a later UX improvement. Launch with a session-specific save mount so experiments cannot overwrite a career save. Optionally clone a chosen save into staging. Show the difference between saved source, unsaved staged content and the running snapshot. Source edits during play create a visible divergence marker.</p>
+<p>Stop requests graceful exit, then offers to terminate only the child for this session after a configurable timeout. Relaunch uses a new session identity. A crashed child cannot retain an editor command lock. A lost editor connection pauses a development session and offers local stop or continue. A retail player never depends on the editor.</p>
+<a class="link" href="#12-play-1"><h2 id="12-play-1">Control and inspection protocol</h2></a>
+<p>Use a private local pipe or inherited channel owned by the session. Disable the development endpoint in retail builds. Messages carry protocol version, session ID, sequence, request ID, type, target world, tick or revision, payload length and bounded typed payload. A handshake checks engine release, project build, permitted operations and content fingerprint before accepting commands. Reject incompatible major protocols and cap message sizes. Logs and captures must have bounded queues.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Semantics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hello / Ready</td>
+<td>Return capabilities, format versions, runtime process and scene identity</td>
+</tr>
+<tr>
+<td>Subscribe</td>
+<td>Request specific counters, entity fields or event channels at a bounded sampling rate</td>
+</tr>
+<tr>
+<td>Snapshot</td>
+<td>Return immutable values with timestamps and object generations</td>
+</tr>
+<tr>
+<td>Pause / Step / Resume</td>
+<td>Apply only at a safe barrier and acknowledge the actual resulting tick</td>
+</tr>
+<tr>
+<td>Command</td>
+<td>Validate a registered game command with expected revision. Reject duplicates and stale requests.</td>
+</tr>
+<tr>
+<td>Capture</td>
+<td>Save a bounded trace, screenshot or checkpoint to the session area and return a relative path</td>
+</tr>
+<tr>
+<td>Stop</td>
+<td>Close the current run. Commands from an old session cannot affect a new one.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A selected entity is initially read-only. Expose a small allowlist of debug actions such as set camera, trigger test weather or advance to next event. Each goes through ordinary command validation and appears in replay history. Never expose arbitrary live memory writes. <strong>Apply to source</strong> is a deliberate operation limited to authorable values with stable source links. Show before and after, reject changed bases, record ordinary undo. Runtime money, generated guests and incident state are ineligible.</p>
+<a class="link" href="#12-play-2"><h2 id="12-play-2">Reload and extension safety</h2></a>
+<p>At E8 reimport textures and materials in the editor and stage the next player launch. For compatible runtime assets, an optional live reload swaps immutable handles after upload, saving the old revision until successful. Skeleton changes, component layouts, schema edits, executable code and physics changes require a clean restart initially. A failed reload must leave the previous version intact.</p>
+<p>An engine plugin or C# project assembly can execute code with the developer's permissions. Show its origin and request trust before opening executable projects. A downloaded map, save or blueprint never authorizes loading code. The loader's assembly resolution mechanism is not a security sandbox. See <a href="https://learn.microsoft.com/en-us/dotnet/core/dependency-loading/understanding-assemblyloadcontext">Microsoft's AssemblyLoadContext discussion</a>. Keep import work in a separate process with narrow data access, reject untrusted native modules and support safe mode with all optional project extensions disabled.</p>
+<a class="link" href="#12-play-3"><h2 id="12-play-3">Profiler and console</h2></a>
+<p>Every event has build, session, frame, tick, subsystem, severity and correlation ID. Clicking a warning selects an asset, system or stable object, where available. Collapsing duplicates must retain first time, last time and occurrence count. Search by object, severity and subsystem. A resolved warning remains in history, visibly marked.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>View</th>
+<th>Counters and useful actions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td>Per-phase exclusive time, job lanes, critical path, worker utilization and blocking. Jump to the slowest frame.</td>
+</tr>
+<tr>
+<td>Graphics</td>
+<td>Pass time if available, draw calls, visible/candidate ratio, overdraw mode, uploads and wait time. Compare an isolated view.</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Managed allocations, collections, pooled bytes, native counters, texture and mesh residency. Group by owner and age.</td>
+</tr>
+<tr>
+<td>ECS</td>
+<td>Entity count, active chunks, query matches, structural changes, partition balance and per-system time</td>
+</tr>
+<tr>
+<td>Streaming</td>
+<td>Tile priorities, deadlines, request age, revision misses, evictions, reuploads, collision gaps and pin reason</td>
+</tr>
+<tr>
+<td>Project</td>
+<td>Named custom counters such as denied boarding, queue lengths, missed buses and unmatched transactions</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Import time per asset, dependencies, cache misses, shader variants, largest files, a diff from the preceding build</td>
+</tr>
+</tbody>
+</table></div>
+<p>Maintain a bounded rolling trace, for example the last ten seconds of detailed events with a byte ceiling. Freeze that window on a user marker or a frame budget violation. Export structured summaries with optional full trace and no personal paths by default. Display the profiler's own cost by comparing instrumented and low-overhead captures. Benchmark targets apply to standalone builds.</p>
+<a class="link" href="#12-play-4"><h2 id="12-play-4">Automated editor checks</h2></a>
+<p>Expose the same command registry to a local test host. Use a disposable project clone, fixed layout and deterministic input. Script create, import, transform, undo, save, reopen, build and launch. Assert document state and selection alongside screenshots. Include one real OS input run per platform to test high-DPI conversion, text composition and clipboard behavior. A mock host alone cannot prove those interactions.</p>
+</article><article id="13-shipping"><div class="meta">Chapter 13</div><h1>Persistence and distribution</h1>
+<p>Treat editor source, cooked content, runtime checkpoints and player exchanges as separate formats with separate compatibility promises. Preserve a player's fifty-hour resort even when the editor, renderer or ECS implementation changes.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#13-shipping-0">Format responsibilities</a><a href="#13-shipping-1">Proposed binary envelope</a><a href="#13-shipping-2">Save sequence</a><a href="#13-shipping-3">Export profiles</a><a href="#13-shipping-4">Release evidence</a></div></details>
+<a class="link" href="#13-shipping-0"><h2 id="13-shipping-0">Format responsibilities</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Authoritative data</th>
+<th>Regeneration policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project and scene sources</td>
+<td>Human-editable documents, IDs, dependency metadata, authoring state</td>
+<td>Preserve unknown data. Explicit migrations with backups only.</td>
+</tr>
+<tr>
+<td>Cooked package</td>
+<td>Target resources, component pages and index</td>
+<td>Rebuild from source and pinned tools. Reject incompatible caches.</td>
+</tr>
+<tr>
+<td>Game checkpoint</td>
+<td>Domain state, IDs, pending events, clock, dependencies and optional recovery camera</td>
+<td>Migrate known older formats into a copy. Never require old executable code in a public save.</td>
+</tr>
+<tr>
+<td>Shared map or blueprint</td>
+<td>Approved project-specific data and compatible content references</td>
+<td>Validate into private staging. Show any missing or incompatible requirements.</td>
+</tr>
+<tr>
+<td>Trace or replay</td>
+<td>Inputs, build ID, seeds, timings, fingerprints and diagnostic events</td>
+<td>Diagnostic aid tied to a known build. Use checkpoints for long-term persistence.</td>
+</tr>
+</tbody>
+</table></div>
+<a class="link" href="#13-shipping-1"><h2 id="13-shipping-1">Proposed binary envelope</h2></a>
+<p>Use a fixed little-endian prefix and a versioned chunk directory. Define layout with explicit encoders, independent of compiler struct padding. The following v1 layout is a design constraint for fixture creation.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Header offset</th>
+<th style="text-align:right">Width in bytes</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td style="text-align:right">8</td>
+<td>ASCII magic ALPINE01</td>
+</tr>
+<tr>
+<td>8</td>
+<td style="text-align:right">2</td>
+<td>Container version</td>
+</tr>
+<tr>
+<td>10</td>
+<td style="text-align:right">2</td>
+<td>Kind, such as cooked resource bundle, checkpoint or exchange</td>
+</tr>
+<tr>
+<td>12</td>
+<td style="text-align:right">4</td>
+<td>Flags, with unknown required flags rejected</td>
+</tr>
+<tr>
+<td>16</td>
+<td style="text-align:right">8</td>
+<td>Directory byte offset</td>
+</tr>
+<tr>
+<td>24</td>
+<td style="text-align:right">4</td>
+<td>Number of directory entries</td>
+</tr>
+<tr>
+<td>28</td>
+<td style="text-align:right">4</td>
+<td>Entry size, initially 64</td>
+</tr>
+<tr>
+<td>32</td>
+<td style="text-align:right">16</td>
+<td>Package identifier in a fixed byte order</td>
+</tr>
+<tr>
+<td>48</td>
+<td style="text-align:right">8</td>
+<td>Declared file length</td>
+</tr>
+<tr>
+<td>56</td>
+<td style="text-align:right">8</td>
+<td>Reserved, zero in v1</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use a 64-byte entry with 16-byte chunk ID, 4-byte type, 2-byte schema version, 1-byte codec, 1-byte flags, 8-byte offset, 8-byte stored size, 8-byte expanded size, 4-byte CRC32 of the expanded bytes and 12 reserved zero bytes. Padding between chunks belongs to neither chunk. A required manifest chunk supplies project ID, engine range, compatible game version, content dependencies, source units and any required license notices. Validate header and directory bounds before reading any payload. A checksum reports corruption and cannot establish who authored a file.</p>
+<p>An initial exchange policy may cap a blueprint at 32 MiB expanded, a region exchange at 2 GiB expanded and any single chunk at 64 MiB with at most 65,536 chunks. Split large terrain layers spatially. Confirm limits using the actual largest supported projects. Use checked arithmetic and cumulative decompression limits independent of header claims. Reject duplicate IDs, overlaps, offsets into the header, malformed types, missing required chunks, recursive references, absurd entity counts, unknown mandatory codecs and executable payloads. Stage only validated content. Export dependencies by ID if redistributing source assets is disallowed.</p>
+<a class="link" href="#13-shipping-2"><h2 id="13-shipping-2">Save sequence</h2></a>
+<ol>
+<li>At a completed domain barrier, freeze a checkpoint token. Include active tick, motion substep, pause reasons, command deduplication state, pending schedules, random streams and stable identities. Preserve the previous simulation view while capturing.</li>
+<li>Copy dirty pages or hold read leases on immutable pages. Continue writing new state to unshared pages. Track outstanding memory debt. If the save backlog grows, coalesce redundant autosaves while keeping a requested manual save visible.</li>
+<li>Serialize and compress outside the rendering path. Write a temporary sibling on the same filesystem. Flush and verify the completed directory and integrity values, then use a platform-tested replace sequence retaining the previous good file.</li>
+<li>Only after publication mark the slot saved. Keep rotation metadata resilient to a partially updated index. On failure report disk space, permissions or validation reason, and retain the prior save.</li>
+<li>On reload, validate into a new staging world, migrate one schema step at a time, allocate stable IDs, resolve links, restore clocks and pending events, rebuild derived caches and run game invariants. Swap the active world only after success.</li>
+</ol>
+<p>A game upgrade cannot depend on the layout of yesterday's archetype chunks. Register explicit serializers by component type and version. Keep compact golden files with expected counts, balances, source versions and migration results. If a reader encounters a newer required version, show the required product version and leave the file untouched. Test interruption before and after each replace, a full drive, missing optional content, a failed migration, a corrupted secondary chunk and switching operating systems.</p>
+<a class="link" href="#13-shipping-3"><h2 id="13-shipping-3">Export profiles</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Included</th>
+<th>Excluded</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Development</td>
+<td>Validation, detailed trace, test scenes and local session controls</td>
+<td>Public submission credentials</td>
+</tr>
+<tr>
+<td>Profiling</td>
+<td>Optimized code, fixed workloads, timing counters and separate symbols</td>
+<td>Editor shell, normal development chatter</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>Self-contained player, target-specific assets, native libraries, notices and clean preferences</td>
+<td>Editor, debug pipe, importer, sample projects, development paths and signing secrets</td>
+</tr>
+</tbody>
+</table></div>
+<p>Begin with self-contained, multi-file .NET publishing per runtime identifier. Verify native resolution on clean hosts before considering trimming, single-file bundling or ahead-of-time compilation. Use <a href="https://learn.microsoft.com/en-us/dotnet/core/deploying/">Microsoft's publishing guidance</a>. Ship a platform-specific runtime update when servicing requires one. Avoid reliance on a system-wide development installation.</p>
+<ul>
+<li><strong>Windows x64.</strong> Assemble the executable and native dependencies in an isolated staging directory. Validate runtime loading, shader cache behavior, display scaling and offline launch on a clean Windows machine. Sign distribution artifacts as appropriate to the release channel. Test paths with spaces, accents and a read-only installation directory.</li>
+<li><strong>Mac arm64.</strong> Produce an app bundle with metadata, icon, executable, correctly located libraries and resources. Verify native architectures and dynamic linking. Test direct distribution signing and notarization following <a href="https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution">Apple's distribution documentation</a>. Check the downloaded build on a clean machine. Preserve saves across application replacement.</li>
+<li><strong>Both.</strong> Separate immutable installation from per-user data. Resolve platform-standard application data and cache locations through the platform layer. Offer an open-save-folder action. Installer rollback and uninstall must preserve player-authored content. Version artifacts independently of store upload.</li>
+</ul>
+<a class="link" href="#13-shipping-4"><h2 id="13-shipping-4">Release evidence</h2></a>
+<p>Retain the engine revision, game revision, locked dependency files, exact compiler and shader tool versions, platform identifiers, content manifest, test logs, timings, notices and symbol bundle. Read every direct and transitive dependency license before redistribution, including bindings, codecs, fonts and source datasets. Review associated asset rights independently. Keep credentials outside the repository and reports. The engine's public licensing and distribution model is undecided. The game's single-purchase commitment stands independently.</p>
+</article><article id="14-quality"><div class="meta">Chapter 14</div><h1>Benchmarks and acceptance</h1>
+<p>A claim about speed must name the scene, hardware, settings, build, seed, measurement window and percentile. The targets in this chapter are proposals. There is no measured engine build yet.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#14-quality-0">Reproducible protocol</a><a href="#14-quality-1">Workload matrix</a><a href="#14-quality-2">Frame and memory budgets</a><a href="#14-quality-3">Engine test inventory</a></div></details>
+<a class="link" href="#14-quality-0"><h2 id="14-quality-0">Reproducible protocol</h2></a>
+<p>Use the game’s release fixtures listed below as integration loads. Initially select a 16 GB Apple Silicon laptop and a Windows gaming PC with 16 GB system memory and a mainstream discrete GPU. Record exact models, GPU memory, power mode, OS, drivers and display scaling at E1. Capture one plugged-in run and a sustained thermal run on the laptop. Never infer support for all hardware in a family from one machine.</p>
+<ol>
+<li>Publish an optimized standalone profiling build for each target with the same project content and compatible shader variants. Start at 1920 × 1080 internal resolution, medium settings, fixed render scale, no frame cap for throughput capture. Also log a paced run to check visible presentation.</li>
+<li>Run one cold start with empty derived graphics caches and one warm start. Separate startup from steady play. Save shader and upload stalls individually so successful warm samples do not hide first-use problems.</li>
+<li>Warm up for 30 seconds. Replay a recorded sequence of camera positions, commands and weather for 180 seconds, five runs per target and scenario. For a live ski test, include a complete descent if longer. Run a separate 30-minute stress loop for thermal and leak analysis.</li>
+<li>Sort frame durations. Report median, 95th and 99th percentiles and worst frame by run. For percentile p use sorted rank ceiling(p × count), one-based. Record median run and worst run. Derive average FPS from completed frames divided by duration. Keep pauses and loading windows explicitly labeled.</li>
+<li>Reject runs with a missing command, invalid asset fallback, unintended graphics backend, changed seed, wrong clock or fewer than expected guests. Record simulation debt, total trips and settlement counts. Higher FPS from dropping work is a correctness failure.</li>
+<li>Retain the five summaries, a trace of the worst repeatable spike, screenshots at fixed markers and the exact reproduction command. Compare against the last accepted release on the same machine. Investigate regressions above 10% or any missed product gate.</li>
+</ol>
+<a class="link" href="#14-quality-1"><h2 id="14-quality-1">Workload matrix</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Fixture</th>
+<th>Reproduction</th>
+<th>Proposed acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Empty host</td>
+<td>Launch, idle, resize, minimize, switch monitor and close 100 times</td>
+<td>No unreleased ownership records or stuck input</td>
+</tr>
+<tr>
+<td>Gallery Walk</td>
+<td>Traverse the doors, activate a switch, save, reload, finish and export</td>
+<td>No dependency on resort packages. Both builds pass the same assertions.</td>
+</tr>
+<tr>
+<td>Teaching slope</td>
+<td>Two lifts, 300 visitors, 20 facilities, drag a spline and rotate</td>
+<td>60 fps target. Feedback on a typical edit within 100 ms.</td>
+</tr>
+<tr>
+<td>Busy village</td>
+<td>25 lifts, 8,000 active guests and 250 facilities during lunch</td>
+<td>p95 frame time below 33 ms and sustained normal game speed</td>
+</tr>
+<tr>
+<td>Full region</td>
+<td>Continuous 32.768 km square, 120 lifts, 40,000 concurrent people in parties, three rivals and 1,200 facilities</td>
+<td>30 fps target and p95 below 40 ms at 1080p. Sustain normal management time.</td>
+</tr>
+<tr>
+<td>Live ski</td>
+<td>Busy station, forest, heavy snow, moving carriers and a seam crossing</td>
+<td>60 fps target and p95 below 22 ms on recommended hardware. No missing collision or sudden camera jump.</td>
+</tr>
+<tr>
+<td>Service failure</td>
+<td>Close three trunk connections affecting 10,000 people</td>
+<td>Stop new boarding on the next tick. Reroute or assign a safe fallback within 30 game seconds.</td>
+</tr>
+<tr>
+<td>Persistence</td>
+<td>Twenty-winter regional checkpoint with a mid-ride recovery</td>
+<td>Autosave capture pause at most 100 ms and load below 30 s on the target SSD</td>
+</tr>
+<tr>
+<td>Editor</td>
+<td>Open a 10,000-object hierarchy, filter, inspect, undo a 100-object move and reimport an asset</td>
+<td>Target p95 under 100 ms for selection changes. No partial edits or loss of user input during an import.</td>
+</tr>
+</tbody>
+</table></div>
+<a class="link" href="#14-quality-2"><h2 id="14-quality-2">Frame and memory budgets</h2></a>
+<p>A 60 fps target permits about 16.67 ms between presented frames. CPU and GPU can overlap. A proposed main-thread budget is 4 ms simulation integration, 3 ms input and UI, 5 ms view preparation and 4.67 ms for uploads, submission and variance. Measure simulation workers separately. To sustain 60 domain ticks per second a complete tick averages at most 16.67 ms of elapsed time. At 240 ticks per second it averages only 4.17 ms. These are throughput ceilings, distinct from the main-thread integration slice. Permit reduced effective fast-forward when overloaded.</p>
+<p>The game targets <strong>under 6 decimal GB</strong> on the 16 GB unified-memory machine. Budget 5,600 MiB (about 5.87 GB) for the full region. Track shared allocations once by stable allocation ID and verify process footprint independently. Dedicated VRAM and system memory require separate reports on Windows.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Owner</th>
+<th style="text-align:right">Initial MiB</th>
+<th>First response to overrun</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runtime, heaps, ECS, graph and history</td>
+<td style="text-align:right">900</td>
+<td>Bound logs, release departed parties and profile large buffers</td>
+</tr>
+<tr>
+<td>Terrain, masks and collision</td>
+<td style="text-align:right">850</td>
+<td>Tighten distant CPU residency and defer noncritical layers</td>
+</tr>
+<tr>
+<td>Textures, atlases and materials</td>
+<td style="text-align:right">1,500</td>
+<td>Bias distant mip levels and stream optional layers</td>
+</tr>
+<tr>
+<td>Meshes, instances and animation</td>
+<td style="text-align:right">650</td>
+<td>Share immutable geometry and cap high-detail poses</td>
+</tr>
+<tr>
+<td>Render targets, shadows and upload buffers</td>
+<td style="text-align:right">650</td>
+<td>Reduce optional targets, shadow distance and upload backlog</td>
+</tr>
+<tr>
+<td>Audio, UI, native services</td>
+<td style="text-align:right">250</td>
+<td>Limit decoded long clips and transient UI surfaces</td>
+</tr>
+<tr>
+<td>Save, streaming spikes and reserve</td>
+<td style="text-align:right">800</td>
+<td>Throttle concurrent cook or checkpoint tasks and release stale generations</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>5,600</strong></td>
+<td>Trigger an investigation before a sustained breach</td>
+</tr>
+</tbody>
+</table></div>
+<p>Budget attribution is a hypothesis, especially for driver overhead. Must-pass tests protect guest totals, object identity, readability, input latency and safe movement. Degradation order is secondary effects, distant shadows, texture detail, far vegetation, then requested simulation acceleration. Record actual settings and every quality change.</p>
+<a class="link" href="#14-quality-3"><h2 id="14-quality-3">Engine test inventory</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Fixture and invariant</th>
+<th>Earliest gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A01</td>
+<td>Clean Windows and Apple Silicon hosts open and close successfully. Headless runs require no window.</td>
+<td>E1</td>
+</tr>
+<tr>
+<td>A02</td>
+<td>Lost focus, high DPI and suspend produce no stuck key, phantom click or elapsed-time burst.</td>
+<td>E1</td>
+</tr>
+<tr>
+<td>A03</td>
+<td>Cube, material sphere and chair produce the expected winding, color swatches, UVs and depth ordering.</td>
+<td>E2</td>
+</tr>
+<tr>
+<td>A04</td>
+<td>Rejected shader layout leaves the previous pipeline live and identifies the mismatched slot.</td>
+<td>E2</td>
+</tr>
+<tr>
+<td>A05</td>
+<td>Close during an upload and recreate the device. No invalid handle is submitted.</td>
+<td>E2</td>
+</tr>
+<tr>
+<td>A06</td>
+<td>Destroy, recycle and access an expired entity handle. The new occupant remains unchanged.</td>
+<td>E3</td>
+</tr>
+<tr>
+<td>A07</td>
+<td>Run the same day with one worker and several. Party order, dispatch IDs and currency totals agree.</td>
+<td>E3</td>
+</tr>
+<tr>
+<td>A08</td>
+<td>Load a fixture into a different chunk configuration. Compare persistent references and field values.</td>
+<td>E3</td>
+</tr>
+<tr>
+<td>A09</td>
+<td>Rename a model, reimport sockets and reparent an instance. Keep the two distinct overrides and world pose.</td>
+<td>E4</td>
+</tr>
+<tr>
+<td>A10</td>
+<td>An invalid multi-edit or hierarchy cycle changes zero objects. A valid drag is undone once.</td>
+<td>E4</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>Crash between two file replacements. Recover an entire consistent document set and keep the original copy.</td>
+<td>E4</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>Select through a delayed GPU pick after resizing. A stale result cannot override a more recent selection.</td>
+<td>E4</td>
+</tr>
+<tr>
+<td>A13</td>
+<td>Cross signed tile boundaries, edit a four-way corner and undo. Ground, normals, ray, collision and anchor agree.</td>
+<td>E5</td>
+</tr>
+<tr>
+<td>A14</td>
+<td>Teleport the editor camera away from a live player. Collision residency and position remain correct.</td>
+<td>E5</td>
+</tr>
+<tr>
+<td>A15</td>
+<td>Recook an identical scene and compare manifests. Edit one image and record precise invalidation.</td>
+<td>E5</td>
+</tr>
+<tr>
+<td>A16</td>
+<td>Repeat regional view and descent camera paths through a rebase. No visible snap or level gap.</td>
+<td>E6</td>
+</tr>
+<tr>
+<td>A17</td>
+<td>Compare near and far animation of the same machinery. Position and event counts agree.</td>
+<td>E6</td>
+</tr>
+<tr>
+<td>A18</td>
+<td>Stop and restart play after a child crash. Open source documents and user saves remain unchanged.</td>
+<td>E7</td>
+</tr>
+<tr>
+<td>A19</td>
+<td>Latch emergency pause during a live descent and reload. Resume only after all pause reasons clear.</td>
+<td>E7</td>
+</tr>
+<tr>
+<td>A20</td>
+<td>Invalidate one extension. Safe mode opens remaining documents and preserves unknown data.</td>
+<td>E7</td>
+</tr>
+<tr>
+<td>A21</td>
+<td>Force a truncated checkpoint, unavailable content and an interrupted replacement. Reject safely and retain the prior good slot.</td>
+<td>E7</td>
+</tr>
+<tr>
+<td>A22</td>
+<td>Generate Gallery Walk without the game repository and export for both platforms. Inspect assembly and asset dependencies.</td>
+<td>E8</td>
+</tr>
+<tr>
+<td>A23</td>
+<td>Profile cold and warm packages with no development tools installed. Verify dependency licenses and runtime binaries.</td>
+<td>E8</td>
+</tr>
+<tr>
+<td>A24</td>
+<td>Repeat the regional test after changing the engine package. Record both revisions, diagnostics and the migration report.</td>
+<td>E8</td>
+</tr>
+</tbody>
+</table></div>
+<p>Run fast unit, schema, dependency and replay tests per change. Run import sweeps and platform builds nightly when practical. Run machine-dependent timings on dedicated, identified hosts. E8 requires a recorded full regional result with a remediation list. G1b requires the four game proofs and full baseline targets. Ship only after the later production content passes again.</p>
+</article><article id="15-roadmap"><div class="meta">Chapter 15</div><h1>Delivery and fallback</h1>
+<p>Build the engine and game in one sequence. Each engine milestone produces something the resort can use and a test that can run independently. The intent is a working internal engine with a capable editor, a first resort loop and a second sample. A commercial-quality full-scale game follows additional gates.</p><details><summary>In this chapter</summary><div class="inpage"><a href="#15-roadmap-0">Milestones and estimates</a><a href="#15-roadmap-1">First ten work sessions</a><a href="#15-roadmap-2">Ownership budget</a><a href="#15-roadmap-3">Decisions that must be earned</a><a href="#15-roadmap-4">Escalation and fallback</a><a href="#15-roadmap-5">Definition of a completed gate</a></div></details>
+<a class="link" href="#15-roadmap-0"><h2 id="15-roadmap-0">Milestones and estimates</h2></a>
+<p>Estimates are focused developer-weeks at roughly 25–30 hours per week for a solo developer with coding assistance, regular access to both systems and limited prior engine experience. Add only the rows in this table to estimate E1–E8. The separate Ski Resort Tycoon roadmap already includes them. Milestones are sequenced by dependency. A failure moves downstream dates.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Gate</th>
+<th style="text-align:right">Weeks</th>
+<th>Build and demonstrate</th>
+<th>Required exit evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1 · Foundation</td>
+<td style="text-align:right">3–5</td>
+<td>Paired repositories, .NET hosts, SDK locks, window, high-DPI input, basic diagnostics and CI</td>
+<td>Two desktop launches, one display-free replay scaffold, clean shutdown and initial machine records</td>
+</tr>
+<tr>
+<td>E2 · Graphics</td>
+<td style="text-align:right">5–8</td>
+<td>SDL GPU bring-up, HLSL pipeline, GLB subset, lit hillside, textured rotating chair and instances</td>
+<td>D3D12 and Metal captures from clean builds, readback checks, device ownership report</td>
+</tr>
+<tr>
+<td>E3 · ECS and scenes</td>
+<td style="text-align:right">3–5</td>
+<td>Storage comparison, fixed-step scheduler, scene IDs, serialization, moving carriers and synthetic graph</td>
+<td>Document the ECS choice. Compare serial and parallel seat allocations and save round trip.</td>
+</tr>
+<tr>
+<td>E4 · Visual editor</td>
+<td style="text-align:right">5–8</td>
+<td>Project picker, docked scene viewport, selection, hierarchy, inspector, asset browser, save, undo and play launch</td>
+<td>Edit a chair on one OS and reopen on the other. Crash recovery and high-DPI tests pass.</td>
+</tr>
+<tr>
+<td>E5 · World technology</td>
+<td style="text-align:right">5–9</td>
+<td>Tile streaming, editable heights, origin handling, ribbons, collision queries and world LOD</td>
+<td>One continuous region, successful terrain edit at a boundary and moving chair attachments without seam drift</td>
+</tr>
+<tr>
+<td>E6 · Rendering quality</td>
+<td style="text-align:right">4–8</td>
+<td>Sun shadows, sky, fog, snow, vegetation, mesh LODs, animation, profiling and basic material tools</td>
+<td>Inspect the same showcase slope from the overview, a carrier and skier height. Capture costs and inspect low settings.</td>
+</tr>
+<tr>
+<td>E7 · Game integration</td>
+<td style="text-align:right">5–9</td>
+<td>Live skier, basic audio and UI, guest loop, one priced attraction, project-specific tools, session commands and checkpoint</td>
+<td>Draw, validate, build, charge, ride, descend, pause and restore on both targets</td>
+</tr>
+<tr>
+<td>E8 · Stabilization</td>
+<td style="text-align:right">3–6</td>
+<td>Standalone packages, Gallery Walk, fixes, limited API documentation, region fixture and measurements</td>
+<td>Two independent projects exported on both platforms. Report scale results and remaining G1b risks.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Total E1–E8:</strong> 33–58 focused weeks, approximately 825–1,740 hours across the stated weekly rates. At 30 focused hours per week the range is 990–1,740 hours. These are preliminary estimates. E8 is an internal milestone. G1b adds 12–24 focused weeks for multi-winter economics, performance corrections, content and playtesting. Full production also requires ongoing engine maintenance.</p>
+<a class="link" href="#15-roadmap-1"><h2 id="15-roadmap-1">First ten work sessions</h2></a>
+<p>The <a href="E1-prompts.html">E1 prompt sequence</a> expands foundation work into individual Codex tasks. Its numbering is separate from this broader ten-session sketch. The project already has its own checkout. Never initialize another Git repository here. E1 proves package consumption in an isolated external test project. The ski game adopts the tested pin from its own repository.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Smallest useful change</th>
+<th>Verify before continuing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Record target machines, toolchains and platform assumptions. Create engine and game solutions and dependency policy.</td>
+<td>Fresh checkouts build minimal tests without global project paths.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Publish a local core package and consume it by exact version in the game.</td>
+<td>A missing version fails with a useful message. An override is visible.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Add structured logging, monotonic clock, host lifecycle and a no-window entry point.</td>
+<td>Headless invocation emits a fixture result and exits with the expected status.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Choose a candidate SDL binding and pin the native pair. Open a resizable desktop window.</td>
+<td>Two OS launches report the expected process architecture and input events.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Capture input contexts, logical-to-pixel conversion and focus handling.</td>
+<td>Trackpad and mouse reach the same targets after a DPI change.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Probe the GPU device and create the presentation loop.</td>
+<td>Minimize and restore safely. Persist the actual backend and texture format.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Compile a small HLSL shader offline, reflect its slots and submit a colored triangle.</td>
+<td>A target-specific result on both machines and a failed shader diagnostic.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Add matrices, camera orbit, a depth surface and indexed drawing.</td>
+<td>Three known world points agree with screen picks and reference projection.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Render a small procedural hillside and a repeated test object.</td>
+<td>A fixed camera produces comparable captures and stable counters on both platforms.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Package both hosts, rehearse a clean install and log first risk findings.</td>
+<td>Record setup time, dependency footprint and next decision. Repeat incomplete work before scaling.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A session is a work package, not a calendar day. Sessions 6–10 preview E2 tasks. Complete E1 shutdown and diagnostic checks before adding more advanced systems.</p>
+<a class="link" href="#15-roadmap-2"><h2 id="15-roadmap-2">Ownership budget</h2></a>
+<p>The owner accepts roughly 6–12 months of <strong>additional</strong> effort for reusable technology. Separate shared work, game work and engine-only work in the time log. A game needs terrain and routing in either case. Count reusable editor infrastructure, custom graphics maintenance and multi-project support separately. Review the cost of the same feature with a conventional host before labeling its whole duration as overhead.</p>
+<p>At a nominal 30 hours per week, six months is about 780 hours and twelve months about 1,560. Track actual calendar time and actual hours independently. At the six-month overhead review, compare delivered benefits and predicted remaining effort. If the upper allowance is likely to be exceeded, freeze optional editor expansion and present the tradeoff between continuing, reducing generic scope and changing host. No automatic architecture switch.</p>
+<a class="link" href="#15-roadmap-3"><h2 id="15-roadmap-3">Decisions that must be earned</h2></a>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Deadline</th>
+<th>Evidence and response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SDL binding and driver</td>
+<td>E2</td>
+<td>Clean launch, GPU calls, shader layouts, resize and packaging on both hosts. Replace a narrow binding before changing the whole renderer.</td>
+</tr>
+<tr>
+<td>ECS storage</td>
+<td>E3</td>
+<td>Full-day and microbenchmark report from <a href="#03-ecs">ECS and time</a>. Choose one store and retire duplicate production paths.</td>
+</tr>
+<tr>
+<td>Editor widgets</td>
+<td>E4</td>
+<td>Typing, docking, high-DPI, viewport state restoration and keyboard access. Keep the document layer if replacing the wrapper.</td>
+</tr>
+<tr>
+<td>Physics adapter</td>
+<td>E5</td>
+<td>Shapes, streaming, origin shifts, callback lifetime and native packages. Keep a working CPU height query independent of the solver.</td>
+</tr>
+<tr>
+<td>First-party C++</td>
+<td>Any gate after a profile</td>
+<td>Require a documented bottleneck, managed baseline, identical fixtures and measured net benefit on both targets.</td>
+</tr>
+<tr>
+<td>Regional fidelity</td>
+<td>E6–G1b</td>
+<td>Reduce far detail and effects first. Protect continuous geography, foreground input, accounting and guest continuity.</td>
+</tr>
+<tr>
+<td>Reuse</td>
+<td>E8</td>
+<td>Gallery Walk builds without resort dependencies. Fix leaked domain types before adding new editor systems.</td>
+</tr>
+</tbody>
+</table></div>
+<a class="link" href="#15-roadmap-4"><h2 id="15-roadmap-4">Escalation and fallback</h2></a>
+<p>If the renderer repeatedly fails platform parity, the editor cannot safely round-trip projects or the overhead forecast exceeds the accepted range, reproduce the smallest failing case. Timebox a repair experiment to two focused weeks. Record its impact on compatibility, iteration time, cost and game progress. Stop building unrelated features during the experiment. A missed performance estimate alone does not establish that a new host would be faster.</p>
+<p>If the problem persists, run a small Godot .NET adapter trial. Load a known C# domain snapshot, convert the same chair mesh and terrain samples, display one synchronized moving carrier, accept a construction command and export both targets. Check the specific Godot/.NET compatibility at that time using the <a href="https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/c_sharp_basics.html">desktop C# guide</a>. Compare the same camera path and workload. Do not maintain two production renderers in parallel.</p>
+<p><strong>Expected to transfer:</strong> domain rules, fixed-point money, CPU geometry, graph algorithms, stable IDs, input recordings, source GLBs, test fixtures and most authoring schema definitions. <strong>Requires adaptation:</strong> C# target/runtime compatibility, ECS presentation bridge, physics integration, imported materials, game UI and coordinate mapping. <strong>Likely replacement:</strong> SDL GPU submission, native editor docking and device-specific shader pipelines. Present evidence and costs for an owner decision before changing direction.</p>
+<a class="link" href="#15-roadmap-5"><h2 id="15-roadmap-5">Definition of a completed gate</h2></a>
+<p>Archive the source revision pair, tool manifests, test output, timing report, one short reproduction recipe, visual captures where applicable, outstanding defects and exact next risk. A gate stays open when a required platform has never run it. Do not equate compilation with playability, or mark a target measured from a design estimate. Owner review of tradeoffs belongs at material scope changes. Routine implementation details remain the developer’s responsibility.</p>
+</article></main></div>
+<script>
+const chapters=[...document.querySelectorAll('article')],links=[...document.querySelectorAll('nav a')];
+let index=-1;
+function track(){
+ const current=Math.max(0,chapters.findLastIndex(e=>e.getBoundingClientRect().top<=100));
+ if(current===index)return;
+ index=current;
+ links.forEach((a,j)=>{
+  a.classList.toggle('active',j===index);
+  if(j===index)a.setAttribute('aria-current','location');
+  else a.removeAttribute('aria-current');
+ });
+ const aside=document.querySelector('aside'),link=links[index];
+ if(getComputedStyle(aside).position==='sticky'){
+  const rect=link.getBoundingClientRect(),box=aside.getBoundingClientRect();
+  if(rect.bottom>box.bottom||rect.top<box.top)aside.scrollTop+=rect.top-box.top-box.height/2;
+ }
+}
+addEventListener('scroll',track,{passive:true});
+addEventListener('load',track);track()
+</script></body></html>
