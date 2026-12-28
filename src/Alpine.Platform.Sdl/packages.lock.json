@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "SDL3-CS": {
+        "type": "Direct",
+        "requested": "[3.4.20, 3.4.20]",
+        "resolved": "3.4.20",
+        "contentHash": "bcFyPIxBFhik1zbw1/KDXNUwbuL8PyaT0twz6vxy94qbAoCsjYpk0r5ImaS+GTV9g6VXvj0GvvGUFrACYIt6Mw=="
+      },
+      "SDL3-CS.MacOS": {
+        "type": "Direct",
+        "requested": "[3.4.20, 3.4.20]",
+        "resolved": "3.4.20",
+        "contentHash": "2r7Nc8xR2JopdE2TdwofVSwrYGO1KcDnsXRyvyf5GkD68HgAiKsDUTeKoZpEL+1Tdvpd/Z5TNQ7bTcNb12Prrg=="
+      },
+      "SDL3-CS.Windows": {
+        "type": "Direct",
+        "requested": "[3.4.20, 3.4.20]",
+        "resolved": "3.4.20",
+        "contentHash": "WNO0P7qyZ0IX8QdmwHzFnnRSmoA6GK1/r+vHPwarlI+2BVmTsaES/J1Ne03OK5OTkrYawV0G8IKBjh4rXZk8fg=="
+      }
+    }
+  }
+}

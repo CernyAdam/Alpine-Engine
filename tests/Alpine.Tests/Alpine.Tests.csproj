@@ -9,7 +9,6 @@
     <ProjectReference Include="../../src/Alpine.Core/Alpine.Core.csproj" />
     <ProjectReference Include="../../src/Alpine.Runtime/Alpine.Runtime.csproj" />
     <ProjectReference Include="../../src/Alpine.Headless/Alpine.Headless.csproj" />
-    <ProjectReference Include="../../src/Alpine.Desktop/Alpine.Desktop.csproj" />
   </ItemGroup>
 
   <ItemGroup>

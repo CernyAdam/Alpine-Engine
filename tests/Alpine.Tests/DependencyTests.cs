@@ -24,7 +24,14 @@ public sealed class DependencyTests
         AssertDependencies(targets, "Alpine.Core");
         AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core");
         AssertDependencies(targets, "Alpine.Headless", "Alpine.Runtime");
-        AssertDependencies(targets, "Alpine.Desktop", "Alpine.Runtime");
+        foreach (var target in targets.EnumerateObject())
+        {
+            var name = target.Name.Split('/')[0];
+            Assert.IsFalse(name is "Alpine.Desktop" or "Alpine.Platform.Sdl" ||
+                name.StartsWith("SDL3-CS", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("ppy.SDL3-CS", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected desktop dependency {name} in the test graph.");
+        }
     }
 
     [TestMethod]

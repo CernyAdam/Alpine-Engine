@@ -16,7 +16,7 @@ The deliverable is a cleanly starting and stopping desktop host, a display-free 
 
 Install the native [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for your machine and make `dotnet` available on `PATH`. If you installed it in `~/.dotnet` on macOS, run `export PATH="$HOME/.dotnet:$PATH"` in the current shell. The SDK pin in `global.json` selects 10.0.405 or a later stable patch in the 10.0.4xx feature band.
 
-Run these commands from the Git root using a macOS shell or Windows PowerShell. The bootstrap uses the standard NuGet feed to restore the MSTest dependencies. Both hosts start and stop a runtime session, report the same build identity in JSON Lines diagnostics on stderr, and leave stdout available for machine-readable results. They require neither a display nor a game checkout.
+Run these commands from the Git root using a macOS shell or Windows PowerShell. Restore uses the standard NuGet feed for MSTest and the pinned desktop SDL packages. Both bootstrap hosts start and stop a runtime session, report the same build identity in JSON Lines on stderr, and leave stdout available for machine-readable results. They require neither a display nor a game checkout.
 
 ```text
 dotnet --version
@@ -26,19 +26,22 @@ dotnet build --configuration Release --no-restore
 dotnet test --configuration Release --no-build
 dotnet run --project src/Alpine.Headless --configuration Release --no-build
 dotnet run --project src/Alpine.Desktop --configuration Release --no-build
+dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics
 ```
+
+The [desktop SDL guide](docs/e1/sdl-binding.md) covers native diagnostics, loading, prerequisites and redistribution.
 
 ### Module dependencies
 
 An arrow points from a project to its dependency.
 
 ```text
-Alpine.Headless ─┐
-                 ├─> Alpine.Runtime ─> Alpine.Core ─> .NET base class library
-Alpine.Desktop ──┘
+Alpine.Headless ──> Alpine.Runtime ─> Alpine.Core ─> .NET base class library
+Alpine.Desktop ──┬─> Alpine.Runtime
+                 └─> Alpine.Platform.Sdl ─> SDL3-CS and native SDL3 packages
 ```
 
-Both hosts read the Core assembly's informational version through Runtime. `Alpine.Tests` checks that value against the assembly metadata and verifies the dependency graph in the generated build manifest.
+Both hosts read the Core assembly's informational version through Runtime. `Alpine.Tests` checks that value against the assembly metadata and verifies the headless dependency graph in the generated build manifests.
 
 ## Run the headless replay
 

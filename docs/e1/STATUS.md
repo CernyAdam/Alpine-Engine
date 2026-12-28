@@ -8,7 +8,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 | E1-02 | Passed | macOS arm64, local Alpine.Core package and isolated net10.0 consumer passed twice, including lock rejection checks |
 | E1-03 | Passed | macOS arm64, 16 tests passed, both hosts exited 0 with JSON Lines on stderr, fresh package smoke passed |
 | E1-04 | Passed | macOS arm64, 21 tests passed, reference replay matched across three processes and under display isolation |
-| E1-05 | Pending | SDL binding and native loading |
+| E1-05 | Passed | macOS arm64 loaded packaged SDL 3.4.20, injected failure exited 1, 21 tests and the display-free replay passed. Native Windows x64 check pending. |
 | E1-06 | Pending | Desktop window and shutdown |
 | E1-07 | Pending | Input and high DPI |
 | E1-08 | Pending | Verification and CI |
@@ -126,3 +126,31 @@ For E1-09 store each machine report in its own file. Merge both reports on the r
   ```
 
 - Windows x64 replay parity and the native A01 desktop window checks remain pending for E1-09. Next prompt is [E1-05 · Isolate SDL3 and verify native loading](prompts/05-binding.md).
+
+### E1-05 · 2026-12-28
+
+- Tested uncommitted E1-05 changes over `d56bdf9` on macOS 27.3.1 arm64 with SDK 10.0.405 and runtime 10.0.16. Added `Alpine.Platform.Sdl`, exact `3.4.20` SDL3-CS managed and native package locks, and Desktop's `--diagnostics` and `--simulate-sdl-load-failure` flags. The default tests no longer reference Desktop. The [SDL binding guide](sdl-binding.md) records package provenance, loader behavior, the ABI checks and redistribution terms. The current ppy package labels a bundled SDL `3.5.0` development build with a stable NuGet version, so Alpine uses the matching SDL3-CS `3.4.20` package set.
+- Ran these commands from the Git root with the installed SDK on `PATH` and `verification_packages` set to the temporary NuGet cache. Locked restore used the configured feed and audit service. The build had 0 warnings and 0 errors. All 21 tests passed with 0 skipped after allowing VSTest's localhost listener. Both the Headless and test builds had SDL-free dependency manifests and output directories. Desktop's dependency manifest contained the SDL runtime assets, and its restore graph excluded the binding DLL from compile assets.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode --packages "$verification_packages" -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics --simulate-sdl-load-failure
+  git diff --check
+  ```
+
+- Each probe wrote one stderr JSON record with empty stdout. Success exited 0 and reported macOS Arm64 OS and process, `osx-arm64`, and `libSDL3.dylib` version `3.4.20`. The injected failure exited 1 with `nativeLoadFailed`, the target, expected filename, and retry and restore instructions. `DYLD_PRINT_LIBRARIES=1` confirmed the packaged path on success and no SDL load in the bootstrap, injected failure or replay. A temporary copy made without the native assets also exited 1 with `nativeLoadFailed`.
+- Inspected both NuGet natives with `file`, `nm` and `objdump`. Both contained all 29 checked exports. `clang -std=c11 -I headers -fsyntax-only abi/layout.c` passed the arm64 native layout assertions. An isolated .NET probe matched the checked struct sizes and offsets, including the 128-byte event union, round-tripped SDL user events using poll and timed wait, and listed `metal` and `vulkan` without creating a device. Windows header compilation still requires a Windows SDK or C headers. The Windows DLL imports `VCRUNTIME140.dll`, so the native Windows run must have the v14 x64 Redistributable available. No C++ toolchain was installed.
+- In a temporary source copy, `dotnet publish src/Alpine.Desktop/Alpine.Desktop.csproj --configuration Release --runtime "$rid" --self-contained false --output "$publish_root/$rid" -p:RestorePackagesPath="$verification_packages" -m:1 -nr:false -p:UseSharedCompilation=false` succeeded for `osx-arm64` and `win-x64`. Each flattened library matched the respective NuGet asset byte for byte. The macOS published app passed `--diagnostics`. The Windows apphost and DLL were inspected as x86-64 PE files.
+- With `DISPLAY` and `WAYLAND_DISPLAY` unset and SDL video and audio drivers set to `alpine-unavailable`, the following commands all returned 0 and matched the reference byte for byte. The isolated `sandbox-exec` replay from E1-04 also returned 0 with no SDL, display, graphics or audio initializers. The reference fingerprint remains `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`.
+
+  ```sh
+  reference=docs/e1/examples/gate-reference.json
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --scenario gate --seed 41 --ticks 12 --culture en-US --report "$verification_dir/gate-report.json" --expect "$reference"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$verification_dir/gate-report.json" --culture fr-FR --frames-ms 25,115,40 --expect "$reference"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$verification_dir/gate-report.json" --culture ar-SA --frames-ms 1290 --expect "$reference"
+  ```
+
+- A native Windows x64 diagnostic and event ABI run remain pending. Next prompt is [E1-06 · Launch and retire a native window](prompts/06-window.md).

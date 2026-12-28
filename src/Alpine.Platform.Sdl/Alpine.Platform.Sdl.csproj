@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="SDL3-CS" PrivateAssets="compile;contentFiles;analyzers;build;buildTransitive"
+                      ExcludeAssets="analyzers" />
+    <PackageReference Include="SDL3-CS.MacOS" />
+    <PackageReference Include="SDL3-CS.Windows" />
+  </ItemGroup>
+</Project>

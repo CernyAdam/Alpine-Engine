@@ -5,5 +5,8 @@
 
   <ItemGroup>
     <PackageVersion Include="MSTest" Version="4.5.3" />
+    <PackageVersion Include="SDL3-CS" Version="[3.4.20]" />
+    <PackageVersion Include="SDL3-CS.MacOS" Version="[3.4.20]" />
+    <PackageVersion Include="SDL3-CS.Windows" Version="[3.4.20]" />
   </ItemGroup>
 </Project>
