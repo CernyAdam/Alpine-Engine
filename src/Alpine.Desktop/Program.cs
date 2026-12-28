@@ -4,7 +4,7 @@ using Alpine.Desktop;
 using Alpine.Platform.Sdl;
 using Alpine.Runtime;
 
-const string Usage = "Usage: Alpine.Desktop [--smoke-ms <1-60000> [--cycles <1-100>] | " +
+const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
     "--diagnostics [--simulate-sdl-load-failure] | --help]";
 
 if (args is ["--help"])
@@ -15,6 +15,10 @@ if (args is ["--help"])
 
 if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"])
     return RunDiagnostics(args.Length == 2);
+
+var inputDiagnostics = args is ["--input-diagnostics", ..];
+if (inputDiagnostics)
+    args = args[1..];
 
 int? smokeMilliseconds = null;
 var cycles = 1;
@@ -40,8 +44,10 @@ using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += Cancel;
 try
 {
-    var windowHost = new DesktopWindowHost(new SdlDesktopWindow(), Console.Error, TimeProvider.System);
-    var report = windowHost.Run(smokeMilliseconds, cycles, cancellation.Token);
+    var sleepClock = new DesktopSleepClock();
+    var windowHost = new DesktopWindowHost(new SdlDesktopWindow(), Console.Error, TimeProvider.System,
+        sleepClock, sleepClock.ReadSleepBias);
+    var report = windowHost.Run(smokeMilliseconds, cycles, cancellation.Token, inputDiagnostics);
     if (smokeMilliseconds.HasValue)
         Console.WriteLine(JsonSerializer.Serialize(report, DesktopWindowHost.JsonOptions));
     return report.ExitCode;

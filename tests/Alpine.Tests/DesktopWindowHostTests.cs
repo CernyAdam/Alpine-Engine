@@ -62,13 +62,13 @@ public sealed class DesktopWindowHostTests
         var time = new WindowTime();
         var platform = new FakePlatform(time);
         WindowState resized = new(800, 450, 1600, 900, Focused: true, Minimized: false);
-        platform.Events.Enqueue((WindowEvent.Resized, resized));
-        platform.Events.Enqueue((WindowEvent.PixelSizeChanged, resized with { DrawableWidth = 1200 }));
-        platform.Events.Enqueue((WindowEvent.Minimized, resized with { Focused = false, Minimized = true }));
-        platform.Events.Enqueue((WindowEvent.None, platform.State));
-        platform.Events.Enqueue((WindowEvent.Restored, resized with { Focused = false }));
-        platform.Events.Enqueue((WindowEvent.FocusGained, resized));
-        platform.Events.Enqueue((quit, resized));
+        platform.QueueChange(WindowEvent.Resized, resized);
+        platform.QueueChange(WindowEvent.PixelSizeChanged, resized with { DrawableWidth = 1200 });
+        platform.QueueChange(WindowEvent.Minimized, resized with { Focused = false, Minimized = true });
+        platform.QueueChange(WindowEvent.None, platform.State);
+        platform.QueueChange(WindowEvent.Restored, resized with { Focused = false });
+        platform.QueueChange(WindowEvent.FocusGained, resized);
+        platform.QueueChange(quit, resized);
         using var log = new StringWriter();
 
         var result = new DesktopWindowHost(platform, log, time).Run(null, 1, default);
@@ -144,7 +144,7 @@ public sealed class DesktopWindowHostTests
         var time = new WindowTime();
         var platform = new FakePlatform(time);
         for (var index = 0; index < 10; index++)
-            platform.Events.Enqueue((WindowEvent.Resized, platform.State));
+            platform.QueueChange(WindowEvent.Resized, platform.State);
 
         var result = new DesktopWindowHost(platform, TextWriter.Null, time).Run(3, 1, default);
 
@@ -152,6 +152,229 @@ public sealed class DesktopWindowHostTests
         Assert.AreEqual(3d, result.ElapsedMilliseconds);
         Assert.AreEqual(7, platform.Events.Count);
         CollectionAssert.AreEqual(new[] { 3, 2, 1 }, platform.Waits);
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    public void FocusLossCancelsHeldShortcutAndDragAndEachNewClickEmitsOneAction()
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time);
+        var stamp = new InputStamp(5, 1, 7);
+        var point = new InputPoint(40, 30);
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.Space, Down: true, Repeat: false));
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.Space, Down: true, Repeat: true));
+        platform.QueueInput(new PointerButton(stamp, point, PointerButton.Primary, Down: true));
+        platform.QueueInput(new PointerMotion(stamp, new(80, 60), new(40, 30), HeldButtons: 1));
+        platform.QueueChange(WindowEvent.FocusLost, platform.State with { Focused = false }, milliseconds: 250);
+        platform.QueueChange(WindowEvent.FocusGained, platform.State);
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.Space, Down: true, Repeat: true));
+        platform.QueueInput(new PointerButton(stamp, point, PointerButton.Primary, Down: false));
+        platform.QueueInput(new PointerButton(stamp, point, PointerButton.Primary, Down: true));
+        platform.QueueInput(new PointerButton(stamp, point, PointerButton.Primary, Down: true));
+        platform.QueueInput(new PointerButton(stamp with { DeviceId = 8 }, point, PointerButton.Primary, Down: false));
+        var clickStamp = stamp with { TimestampNanoseconds = 6, Modifiers = InputModifiers.LeftShift };
+        platform.QueueInput(new PointerButton(clickStamp, point, PointerButton.Primary, Down: false));
+        platform.QueueInput(new PointerButton(stamp, point, PointerButton.Primary, Down: false));
+        platform.QueueChange(WindowEvent.CloseRequested, platform.State);
+        var actions = new List<DesktopAction>();
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).Run(null, 1, default, true, actions.Add);
+
+        Assert.AreEqual(0, result.ExitCode);
+        CollectionAssert.AreEqual(new[] { DesktopActionKind.Shortcut, DesktopActionKind.Click },
+            actions.Select(action => action.Kind).ToArray());
+        Assert.AreEqual(clickStamp, actions[1].Stamp);
+        Assert.AreEqual(new InputPoint(80, 60), actions[1].Position?.Framebuffer);
+        CollectionAssert.AreEqual(new[] { true, false, true, false }, platform.PointerCapture);
+        var focusLost = ReadEvents(log, "inputSnapshot")[1];
+        Assert.IsFalse(focusLost.GetProperty("focused").GetBoolean());
+        Assert.IsFalse(focusLost.GetProperty("hasCapture").GetBoolean());
+        Assert.AreEqual(0, focusLost.GetProperty("heldShortcuts").GetInt32());
+        var summary = ReadEvents(log, "inputSummary").Single();
+        Assert.AreEqual(1, summary.GetProperty("captureCancellations").GetInt32());
+        Assert.AreEqual(3, summary.GetProperty("ignoredPointerUps").GetInt32());
+        Assert.AreEqual(2, summary.GetProperty("keyRepeats").GetInt32());
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    public void TextFocusGetsCompositionAndCommittedTextBeforeShortcutAndDiagnosticsOmitPayloads()
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time);
+        var stamp = new InputStamp(30, 1, 2);
+        const string composing = "compose-入力";
+        const string committed = "commit-空 白";
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.F2, Down: true, Repeat: false));
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.F2, Down: false, Repeat: false));
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.Space, Down: true, Repeat: false));
+        platform.QueueInput(new TextComposition(stamp, composing, 2, 1));
+        platform.QueueInput(new TextCommit(stamp, committed));
+        platform.QueueInput(new TextComposition(stamp, composing, -1, -1));
+        platform.QueueChange(WindowEvent.FocusLost, platform.State with { Focused = false });
+        platform.QueueInput(new TextCommit(stamp, "stale"));
+        platform.QueueChange(WindowEvent.FocusGained, platform.State);
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.F2, Down: true, Repeat: false));
+        platform.QueueInput(new TextCommit(stamp, "unfocused text"));
+        platform.QueueInput(new KeyInput(stamp with { Modifiers = InputModifiers.LeftShift },
+            PhysicalKey.Space, Down: true, Repeat: false));
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.Space, Down: false, Repeat: false));
+        platform.QueueInput(new KeyInput(stamp, PhysicalKey.Space, Down: true, Repeat: false));
+        platform.QueueChange(WindowEvent.Quit, platform.State);
+        var actions = new List<DesktopAction>();
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).Run(null, 1, default, true, actions.Add);
+
+        Assert.AreEqual(0, result.ExitCode);
+        CollectionAssert.AreEqual(new[] { DesktopActionKind.ComposeText, DesktopActionKind.CommitText,
+            DesktopActionKind.ComposeText, DesktopActionKind.CancelComposition, DesktopActionKind.Shortcut },
+            actions.Select(action => action.Kind).ToArray());
+        Assert.AreEqual(new TextComposition(stamp, composing, 2, 1), actions[0].Input);
+        Assert.AreEqual(new TextCommit(stamp, committed), actions[1].Input);
+        CollectionAssert.AreEqual(new[] { true, false, true, false }, platform.TextInput);
+        var summary = ReadEvents(log, "inputSummary").Single();
+        Assert.AreEqual(2, summary.GetProperty("compositions").GetInt32());
+        Assert.AreEqual(1, summary.GetProperty("textCommits").GetInt32());
+        Assert.AreEqual(1, summary.GetProperty("compositionCancellations").GetInt32());
+        Assert.IsFalse(log.ToString().Contains("compose-", StringComparison.Ordinal));
+        Assert.IsFalse(log.ToString().Contains("commit-", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    public void RapidResizeRemapsClicksAndScrollAndCancelsInputOnZeroSizeOrMinimize()
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time);
+        var stamp = new InputStamp(20, 1, 2, InputModifiers.RightAlt);
+        var point = new InputPoint(80, 64);
+        var down = new PointerButton(stamp, point, PointerButton.Primary, Down: true);
+        var up = down with { Down = false };
+        var resized = new WindowState(800, 400, 1000, 600, Focused: true, Minimized: false, 1.25f, 2f);
+        platform.QueueChange(WindowEvent.Resized, resized with { DrawableWidth = 800 });
+        platform.QueueChange(WindowEvent.PixelSizeChanged, resized);
+        platform.QueueInput(down, resized);
+        platform.QueueInput(up, resized);
+        platform.QueueInput(down, resized);
+        platform.QueueChange(WindowEvent.PixelSizeChanged, resized with { DrawableWidth = 0 });
+        platform.QueueInput(up, resized with { DrawableWidth = 0 });
+        platform.QueueChange(WindowEvent.DisplayChanged, resized);
+        platform.QueueInput(down, resized);
+        platform.QueueChange(WindowEvent.Minimized, resized with { Minimized = true });
+        platform.QueueInput(up, resized with { Minimized = true });
+        platform.QueueChange(WindowEvent.Restored, resized);
+        resized = resized with { DisplayScale = 1.5f };
+        platform.QueueChange(WindowEvent.DisplayScaleChanged, resized);
+        platform.QueueInput(down, resized);
+        platform.QueueInput(up, resized);
+        platform.QueueInput(new PointerScroll(stamp, point, new(0.125, -0.75)), resized);
+        platform.QueueInput(new PointerPinch(stamp with { WindowId = 0 }, PinchPhase.Began, 0), resized);
+        platform.QueueInput(new PointerPinch(stamp with { WindowId = 0 }, PinchPhase.Changed, 1.1f), resized);
+        platform.QueueChange(WindowEvent.FocusLost, resized with { Focused = false });
+        platform.QueueChange(WindowEvent.FocusGained, resized);
+        platform.QueueInput(new PointerPinch(stamp with { WindowId = 0 }, PinchPhase.Changed, 1.1f), resized);
+        platform.QueueInput(new PointerPinch(stamp with { WindowId = 0 }, PinchPhase.Ended, 0), resized);
+        platform.QueueChange(WindowEvent.CloseRequested, resized);
+        var actions = new List<DesktopAction>();
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).Run(null, 1, default, true, actions.Add);
+
+        Assert.AreEqual(0, result.ExitCode);
+        CollectionAssert.AreEqual(new[] { DesktopActionKind.Click, DesktopActionKind.Click,
+            DesktopActionKind.Scroll, DesktopActionKind.Zoom }, actions.Select(action => action.Kind).ToArray());
+        foreach (var action in actions.Take(3))
+            Assert.AreEqual(new InputPoint(100, 96), action.Position?.Framebuffer);
+        Assert.AreEqual(new PointerScroll(stamp, point, new(0.125, -0.75)), actions[2].Input);
+        Assert.AreEqual(0u, actions[3].Stamp.WindowId);
+        Assert.AreEqual(1.5f, result.LastWindow?.DisplayScale);
+        var summary = ReadEvents(log, "inputSummary").Single();
+        Assert.AreEqual(2, summary.GetProperty("captureCancellations").GetInt32());
+        Assert.AreEqual(2, summary.GetProperty("ignoredPointerUps").GetInt32());
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    public void ExplicitSuspendGapPreservesFractionAndOtherPauseReasons()
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time);
+        var restored = platform.State;
+        var inactive = restored with { Focused = false };
+        var minimized = inactive with { Minimized = true };
+        platform.QueueChange(WindowEvent.None, restored, 25);
+        platform.QueueChange(WindowEvent.Suspended, restored, 0);
+        platform.QueueChange(WindowEvent.Suspended, restored, 0);
+        platform.QueueChange(WindowEvent.Minimized, minimized, 600_000);
+        platform.QueueChange(WindowEvent.FocusLost, minimized, 0);
+        platform.QueueChange(WindowEvent.Resumed, minimized, 1000);
+        platform.QueueChange(WindowEvent.Restored, inactive, 1000);
+        platform.QueueChange(WindowEvent.FocusGained, restored, 1000);
+        platform.QueueChange(WindowEvent.None, restored, 9);
+        platform.QueueChange(WindowEvent.CloseRequested, restored, 0);
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).Run(null, 1, default, true);
+
+        Assert.AreEqual(0, result.ExitCode);
+        var snapshots = ReadEvents(log, "inputSnapshot");
+        Assert.AreEqual(1, snapshots[1].GetProperty("completedTicks").GetInt64());
+        Assert.IsTrue(snapshots[2].GetProperty("paused").GetBoolean());
+        Assert.IsTrue(snapshots[3].GetProperty("paused").GetBoolean());
+        var summary = ReadEvents(log, "inputSummary").Single();
+        Assert.AreEqual(1, summary.GetProperty("suspendEvents").GetInt32());
+        Assert.AreEqual(1, summary.GetProperty("resumeEvents").GetInt32());
+        Assert.AreEqual(2, summary.GetProperty("completedTicks").GetInt64());
+        Assert.AreEqual(0, summary.GetProperty("outstandingTicks").GetInt64());
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    public void SleepBiasCancelsCaptureWhileAnAwakeStallKeepsTickDebt()
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time);
+        var point = new InputPoint(20, 20);
+        var down = new PointerButton(new InputStamp(5, 1, 2), point, PointerButton.Primary, Down: true);
+        platform.QueueInput(down, milliseconds: 25);
+        platform.QueueInput(down with { Down = false }, milliseconds: 600_000);
+        platform.QueueChange(WindowEvent.None, platform.State, 2_000);
+        platform.QueueChange(WindowEvent.CloseRequested, platform.State, 0);
+        using var log = new StringWriter();
+        var host = new DesktopWindowHost(platform, log, time,
+            readSleepBias: () => time.Milliseconds < 600_000 ? TimeSpan.Zero : TimeSpan.FromMinutes(10));
+
+        var result = host.Run(null, 1, default, true);
+
+        Assert.AreEqual(0, result.ExitCode);
+        var summary = ReadEvents(log, "inputSummary").Single();
+        Assert.AreEqual(1, summary.GetProperty("detectedSleeps").GetInt32());
+        Assert.AreEqual(1, summary.GetProperty("captureCancellations").GetInt32());
+        Assert.AreEqual(1, summary.GetProperty("ignoredPointerUps").GetInt32());
+        Assert.AreEqual(0, summary.GetProperty("clicks").GetInt32());
+        Assert.AreEqual(9, summary.GetProperty("completedTicks").GetInt64());
+        Assert.AreEqual(112, summary.GetProperty("outstandingTicks").GetInt64());
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    public void InputDiagnosticsCapPeriodicSamplesAndStillPublishSummary()
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time) { CallBudget = 300 };
+        for (var sample = 0; sample < 245; sample++)
+            platform.QueueChange(WindowEvent.None, platform.State, 250);
+        platform.QueueChange(WindowEvent.Quit, platform.State);
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).Run(null, 1, default, true);
+
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.HasCount(240, ReadEvents(log, "inputSnapshot"));
+        Assert.HasCount(1, ReadEvents(log, "inputSummary"));
     }
 
     private static JsonElement[] ReadEvents(StringWriter log, string name) =>
@@ -178,11 +401,14 @@ public sealed class DesktopWindowHostTests
         private bool window;
         public string? FailingCall { get; init; }
         public bool FailQuit { get; init; }
+        public int CallBudget { get; init; } = 80;
         public Action<string>? OnCall { get; set; }
         public string? Title { get; private set; }
         public List<string> Calls { get; } = [];
         public List<int> Waits { get; } = [];
-        public Queue<(WindowEvent Event, WindowState State)> Events { get; } = new();
+        public Queue<(DesktopEvent? Event, WindowState State, int? Milliseconds)> Events { get; } = new();
+        public List<bool> TextInput { get; } = [];
+        public List<bool> PointerCapture { get; } = [];
         public WindowState State { get; private set; } = new(960, 540, 1920, 1080, Focused: true, Minimized: false);
 
         public void InitializeVideo(string appName, string build)
@@ -233,7 +459,26 @@ public sealed class DesktopWindowHostTests
             return State;
         }
 
-        public WindowEvent WaitForEvent(int timeoutMilliseconds)
+        public void QueueChange(WindowEvent change, WindowState state, int? milliseconds = null) =>
+            Events.Enqueue((change == WindowEvent.None ? null : new WindowChanged(new(20, 1), change),
+                state, milliseconds));
+
+        public void QueueInput(DesktopInput input, WindowState? state = null, int? milliseconds = null) =>
+            Events.Enqueue((input, state ?? State, milliseconds));
+
+        public void SetTextInput(bool enabled)
+        {
+            Assert.IsTrue(window);
+            TextInput.Add(enabled);
+        }
+
+        public void SetPointerCapture(bool enabled)
+        {
+            Assert.IsTrue(window);
+            PointerCapture.Add(enabled);
+        }
+
+        public DesktopEvent? WaitForEvent(int timeoutMilliseconds)
         {
             Assert.IsTrue(window);
             Assert.IsTrue(timeoutMilliseconds is > 0 and <= 100);
@@ -241,19 +486,19 @@ public sealed class DesktopWindowHostTests
             Waits.Add(timeoutMilliseconds);
             if (Events.TryDequeue(out var next))
             {
-                time.Milliseconds += next.Event == WindowEvent.None ? timeoutMilliseconds : 1;
+                time.Milliseconds += next.Milliseconds ?? (next.Event is null ? timeoutMilliseconds : 1);
                 State = next.State;
                 return next.Event;
             }
 
             time.Milliseconds += timeoutMilliseconds;
-            return WindowEvent.None;
+            return null;
         }
 
         private void Record(string call)
         {
             Assert.AreEqual(ownerThread, Environment.CurrentManagedThreadId);
-            Assert.IsLessThan(80, Calls.Count, "The fake exceeded its call budget.");
+            Assert.IsLessThan(CallBudget, Calls.Count, "The fake exceeded its call budget.");
             Calls.Add(call);
             if (call == FailingCall || (call == "quit" && FailQuit))
                 throw new WindowPlatformException(call, $"Injected {call} failure.");

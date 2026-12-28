@@ -10,7 +10,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 | E1-04 | Passed | macOS arm64, 21 tests passed, reference replay matched across three processes and under display isolation |
 | E1-05 | Passed | macOS arm64 loaded packaged SDL 3.4.20, injected failure exited 1, 21 tests and the display-free replay passed. Native Windows x64 check pending. |
 | E1-06 | Passed | 33 tests and display-free replay passed. macOS Cocoa smoke opened and closed 3 windows with zero owned handles outstanding. Manual window controls and native Windows remain pending. |
-| E1-07 | Pending | Input and high DPI |
+| E1-07 | Passed | 51 tests, byte-identical display-free replay, and macOS Cocoa diagnostics passed. Physical input, sleep and native Windows scaling remain pending for E1-09. |
 | E1-08 | Pending | Verification and CI |
 | E1-09-Mac | Pending | Native Apple Silicon run |
 | E1-09-Win | Pending | Native Windows x64 run |
@@ -193,3 +193,24 @@ For E1-09 store each machine report in its own file. Merge both reports on the r
   ```
 
 - Pending native checks include macOS title-bar resize, minimize, restore and close, and Command-Q. Desktop controls timed out before they could drive the test window. The watchdog cancelled the temporary test app and both owned counts returned to zero. The Windows x64 native probe, event ABI, build and test suite, replay, and interactive and timed window checks remain pending. Use the exact commands in the [launch guide](desktop-window.md). The 100-cycle run on each platform is reserved for E1-09. Next prompt is [E1-07 · Handle input, high DPI and suspension](prompts/07-input.md).
+
+### E1-07 · 2026-12-28
+
+- Tested uncommitted E1-07 changes over `30e00bb` on macOS 27.3.1 arm64 with SDK 10.0.405, .NET 10.0.16 and packaged SDL 3.4.20. The managed desktop event interface now carries monotonic timestamps, window and device IDs, and modifiers. It feeds physical shortcuts, primary clicks, scroll, pinch zoom and separate composition and commit actions. Window state reports logical size, drawable size, pixel density and UI display scale. The managed transform applies per-axis drawable ratios and framebuffer viewport offsets. The desktop loop cancels held input on focus or surface loss and pauses for independent lifecycle reasons. An awake-only clock and a paired OS clock check exclude sleep time while retaining earned tick debt.
+- Ran the following commands with the installed SDK on `PATH`, `verification_packages` pointing to the existing SDL and test package cache, and `verification_dir` pointing to an isolated temporary directory.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode --packages "$verification_packages" --source "$verification_packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  timeout -k 5s 45s dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --help
+  env -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER timeout -k 3s 15s dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --input-diagnostics --smoke-ms 750 --cycles 3
+  env -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER timeout -k 3s 10s dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 250
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json > "$verification_dir/replay.json"
+  cmp docs/e1/examples/gate-reference.json "$verification_dir/replay.json"
+  git diff --check
+  ```
+
+- Locked restore and Release build passed with 0 build warnings and 0 errors. With localhost access for VSTest, all 51 tests passed with 0 skipped. The new cases cover 1×, 1.25×, 1.5×, 2× and asymmetric mapping, corners and viewport edges, rapid resizing and zero surfaces, held-key and drag cancellation, a single action per press and release, text focus, a ten-minute injected suspend and overlapping pauses. An awake stall retained tick debt. The native probe reported `osx-arm64` and SDL 3.4.20. Help and both timed Cocoa commands exited 0. The diagnostic run reported three opens and closes, zero owned handles, 960×540 logical and 1920×1080 drawable, density and display scale both 2, and 41, 45 and 45 ticks with zero outstanding ticks. The default timed run produced zero input records. Replay stdout matched the reference byte for byte with fingerprint `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`.
+- Built a temporary .NET probe and ran `env -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER timeout -k 3s 15s dotnet "$probe_dll"` against native Cocoa SDL. It exited 0 after checking Retina window metrics, foreign-window filtering and translation of queued key, composition and commit, motion, button, wheel, pinch, suspend and resume events. The probe used `SDL_PushEvent` for input. Direct desktop event access was denied by macOS and the desktop control tool timed out before it could drive the window. Physical keyboard, pointer, application switching, trackpad and actual sleep/resume observations remain pending, along with Windows x64 and its display scales. The [desktop input guide](desktop-window.md#e1-09-manual-a02-checks) lists the manual checks for both hosts. Next prompt is [E1-08 · Automate the foundation checks](prompts/08-automation.md).

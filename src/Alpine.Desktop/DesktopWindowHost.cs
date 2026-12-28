@@ -6,9 +6,13 @@ using Alpine.Runtime;
 namespace Alpine.Desktop;
 
 internal sealed class DesktopWindowHost(
-    IDesktopWindowPlatform platform, TextWriter diagnosticOutput, TimeProvider timeProvider)
+    IDesktopWindowPlatform platform, TextWriter diagnosticOutput, TimeProvider timeProvider,
+    TimeProvider? simulationTime = null, Func<TimeSpan?>? readSleepBias = null)
 {
     private const int MaxWaitMilliseconds = 100;
+    private const int MaxInputSamples = 240;
+    private static readonly TimeSpan InputSampleInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan SleepDetectionThreshold = TimeSpan.FromMilliseconds(50);
     private const string AppName = "Alpine Engine";
     private static readonly string Build = RuntimeInfo.InformationalVersion;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -16,7 +20,8 @@ internal sealed class DesktopWindowHost(
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
-    public WindowRunReport Run(int? smokeMilliseconds, int requestedCycles, CancellationToken cancellation)
+    public WindowRunReport Run(int? smokeMilliseconds, int requestedCycles, CancellationToken cancellation,
+        bool inputDiagnostics = false, Action<DesktopAction>? consumeAction = null)
     {
         var started = timeProvider.GetTimestamp();
         var opened = 0;
@@ -54,15 +59,16 @@ internal sealed class DesktopWindowHost(
                     closed++;
                 }));
             using var host = new RuntimeHost(diagnostics,
-                new FixedStepClock(ticksPerSecond: 60, maxTicksPerFrame: 8), video, window);
+                new FixedStepClock(ticksPerSecond: 60, maxTicksPerFrame: 8, simulationTime ?? timeProvider), video, window);
 
             reason = WindowExitReason.Cancelled;
             if (host.Start(cancellation))
             {
                 try
                 {
-                    Observe("windowOpened");
-                    reason = Pump(smokeMilliseconds, cancellation, change => Observe("windowChanged", change));
+                    var initial = Observe(null);
+                    reason = Pump(host, initial, smokeMilliseconds, cancellation, Observe,
+                        diagnostics.OperationId, cycle, inputDiagnostics, consumeAction);
                 }
                 catch (Exception exception)
                 {
@@ -107,23 +113,27 @@ internal sealed class DesktopWindowHost(
                 }
             }
 
-            void Observe(string eventName, WindowEvent change = WindowEvent.None)
+            WindowState Observe(WindowChanged? change)
             {
-                lastWindow = platform.ReadWindowState();
+                var state = platform.ReadWindowState();
+                lastWindow = state;
                 WriteDiagnostic(new
                 {
                     severity = "information",
                     subsystem = "platform",
-                    @event = eventName,
+                    @event = change is null ? "windowOpened" : "windowChanged",
                     build = Build,
                     operationId = diagnostics.OperationId,
                     host = "desktop",
                     utc = DateTimeOffset.UtcNow,
                     cycle,
-                    change,
+                    change = change?.Change ?? WindowEvent.None,
+                    timestampNanoseconds = change?.Stamp.TimestampNanoseconds,
+                    windowId = change?.Stamp.WindowId,
                     videoDriver,
-                    window = lastWindow
+                    window = state
                 });
+                return state;
             }
 
             void RecordFailure(string stage, Exception exception)
@@ -155,30 +165,183 @@ internal sealed class DesktopWindowHost(
             new OwnedWindowHandles(opened - closed, videoReferences));
     }
 
-    private WindowExitReason Pump(int? smokeMilliseconds, CancellationToken cancellation, Action<WindowEvent> observe)
+    private WindowExitReason Pump(RuntimeHost host, WindowState initial, int? smokeMilliseconds,
+        CancellationToken cancellation, Func<WindowChanged, WindowState> observe, Guid operationId, int cycle,
+        bool inputDiagnostics, Action<DesktopAction>? consumeAction)
     {
         var started = timeProvider.GetTimestamp();
-        while (!cancellation.IsCancellationRequested)
-        {
-            var waitMilliseconds = MaxWaitMilliseconds;
-            if (smokeMilliseconds is int lifetime)
-            {
-                var remaining = lifetime - timeProvider.GetElapsedTime(started).TotalMilliseconds;
-                if (remaining <= 0)
-                    return WindowExitReason.TimedOut;
-                waitMilliseconds = (int)Math.Ceiling(Math.Min(remaining, MaxWaitMilliseconds));
-            }
+        var transform = new WindowPointerTransform(initial);
+        var input = new DesktopInputState(platform, inputDiagnostics);
+        var focused = initial.Focused;
+        var minimized = initial.Minimized;
+        var suspended = false;
+        IDisposable? focusPause = null;
+        IDisposable? minimizePause = null;
+        IDisposable? suspendPause = null;
+        var previousSleepBias = readSleepBias?.Invoke();
+        var detectedSleeps = 0;
+        var suspendEvents = 0;
+        var resumeEvents = 0;
+        var sampleCount = 0;
+        var lastSample = started;
 
-            var change = platform.WaitForEvent(waitMilliseconds);
-            if (change == WindowEvent.Quit)
-                return WindowExitReason.QuitRequested;
-            if (change == WindowEvent.CloseRequested)
-                return WindowExitReason.WindowClosed;
-            if (change != WindowEvent.None)
-                observe(change);
+        try
+        {
+            SetPause(ref focusPause, !focused);
+            SetPause(ref minimizePause, minimized);
+            UpdateInput(default);
+            Sample("inputSnapshot");
+            while (!cancellation.IsCancellationRequested)
+            {
+                var waitMilliseconds = MaxWaitMilliseconds;
+                if (smokeMilliseconds is int lifetime)
+                {
+                    var remaining = lifetime - timeProvider.GetElapsedTime(started).TotalMilliseconds;
+                    if (remaining <= 0)
+                        return WindowExitReason.TimedOut;
+                    waitMilliseconds = (int)Math.Ceiling(Math.Min(remaining, MaxWaitMilliseconds));
+                }
+
+                var item = platform.WaitForEvent(waitMilliseconds);
+                if (cancellation.IsCancellationRequested)
+                    break;
+
+                if (readSleepBias?.Invoke() is { } sleepBias)
+                {
+                    if (previousSleepBias is { } prior && sleepBias - prior >= SleepDetectionThreshold)
+                    {
+                        detectedSleeps++;
+                        host.Clock.RebaseWallTime();
+                        Deliver(input.SetAcceptingInput(false, default));
+                        UpdateInput(default);
+                    }
+                    previousSleepBias = sleepBias;
+                }
+
+                if (item is WindowChanged change)
+                {
+                    switch (change.Change)
+                    {
+                        case WindowEvent.Quit:
+                            return WindowExitReason.QuitRequested;
+                        case WindowEvent.CloseRequested:
+                            return WindowExitReason.WindowClosed;
+                        case WindowEvent.FocusLost:
+                        case WindowEvent.FocusGained:
+                            focused = change.Change == WindowEvent.FocusGained;
+                            SetPause(ref focusPause, !focused);
+                            break;
+                        case WindowEvent.Minimized:
+                        case WindowEvent.Restored:
+                        case WindowEvent.Maximized:
+                            minimized = change.Change == WindowEvent.Minimized;
+                            SetPause(ref minimizePause, minimized);
+                            break;
+                        case WindowEvent.Suspended when !suspended:
+                            suspended = true;
+                            suspendEvents++;
+                            host.Clock.RebaseWallTime();
+                            SetPause(ref suspendPause, true);
+                            break;
+                        case WindowEvent.Resumed:
+                            resumeEvents++;
+                            Deliver(input.SetAcceptingInput(false, change.Stamp));
+                            suspended = false;
+                            host.Clock.RebaseWallTime();
+                            SetPause(ref suspendPause, false);
+                            break;
+                    }
+
+                    transform = new WindowPointerTransform(observe(change));
+                    UpdateInput(change.Stamp);
+                }
+                else if (item is DesktopInput inputEvent)
+                {
+                    Deliver(input.Handle(inputEvent, transform));
+                }
+
+                host.AdvanceFrame(static _ => { });
+                if (host.ExitCode != 0)
+                    return WindowExitReason.Failed;
+                if (inputDiagnostics && sampleCount < MaxInputSamples &&
+                    timeProvider.GetElapsedTime(lastSample) >= InputSampleInterval)
+                    Sample("inputSnapshot");
+            }
+            return WindowExitReason.Cancelled;
+        }
+        finally
+        {
+            Sample("inputSummary");
+            suspendPause?.Dispose();
+            minimizePause?.Dispose();
+            focusPause?.Dispose();
         }
 
-        return WindowExitReason.Cancelled;
+        void SetPause(ref IDisposable? lease, bool paused)
+        {
+            if (paused)
+                lease ??= host.Clock.Pause();
+            else
+            {
+                lease?.Dispose();
+                lease = null;
+            }
+        }
+
+        void Deliver(DesktopAction? action)
+        {
+            if (action is { } value)
+                consumeAction?.Invoke(value);
+        }
+
+        void UpdateInput(InputStamp stamp) =>
+            Deliver(input.SetAcceptingInput(focused && !minimized && !suspended && transform.HasSurface, stamp));
+
+        void Sample(string eventName)
+        {
+            if (!inputDiagnostics)
+                return;
+            sampleCount++;
+            lastSample = timeProvider.GetTimestamp();
+            WriteDiagnostic(new
+            {
+                severity = "information",
+                subsystem = "input",
+                @event = eventName,
+                build = Build,
+                operationId,
+                host = "desktop",
+                utc = DateTimeOffset.UtcNow,
+                cycle,
+                focused,
+                minimized,
+                suspended,
+                window = transform.Surface,
+                pointerLogical = input.LogicalPointer,
+                pointerPixels = !minimized && input.LogicalPointer is { } point ? transform.Map(point)?.Framebuffer : null,
+                input.HasCapture,
+                input.TextFocused,
+                input.HeldShortcuts,
+                input.Clicks,
+                input.PointerDowns,
+                input.PointerUps,
+                input.IgnoredPointerUps,
+                input.CaptureCancellations,
+                input.Shortcuts,
+                input.KeyRepeats,
+                input.Scrolls,
+                input.PinchUpdates,
+                input.Compositions,
+                input.TextCommits,
+                input.CompositionCancellations,
+                suspendEvents,
+                resumeEvents,
+                detectedSleeps,
+                completedTicks = host.CompletedTicks,
+                outstandingTicks = host.Clock.OutstandingTicks,
+                paused = host.Clock.IsPaused
+            });
+        }
     }
 
     private void WriteDiagnostic<T>(T entry)
