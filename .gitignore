@@ -3,6 +3,7 @@
 [Oo]bj/
 TestResults/
 __pycache__/
+/artifacts/
 
 # Local IDE state
 .vs/

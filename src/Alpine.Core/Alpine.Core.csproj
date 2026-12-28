@@ -1,1 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Alpine.Core</PackageId>
+    <Version>0.1.0-dev.1</Version>
+    <PackageVersion>$(Version)</PackageVersion>
+    <PackageOutputPath>$(MSBuildProjectDirectory)/../../artifacts/packages/$(PackageVersion)</PackageOutputPath>
+  </PropertyGroup>
+</Project>

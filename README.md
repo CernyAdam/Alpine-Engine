@@ -40,6 +40,10 @@ Alpine.Desktop ──┘
 
 Both hosts read the Core assembly's informational version through Runtime. `Alpine.Tests` checks that value against the assembly metadata and verifies the dependency graph in the generated build manifest.
 
+## Consume the local SDK
+
+The [E1-02 package guide](docs/e1/package-smoke.md) shows how to pack `Alpine.Core`, verify an explicit engine lock, run the disposable consumer and restore the exact package in a separate project.
+
 ## Maintaining the documents
 
 The numbered Markdown chapters in `docs/engine/` and prompt files in `docs/e1/prompts/` are editable. Run `python3 docs/build_plan.py` with markdown-it-py and beautifulsoup4 for the illustrated technical plan. Run `python3 docs/e1/build_prompts.py` with standard Python 3 to regenerate the prompt deck and Markdown index. Neither step needs the game repository. The static HTML files open offline, and the deck never executes a prompt.
