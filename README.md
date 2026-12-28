@@ -40,6 +40,14 @@ Alpine.Desktop ──┘
 
 Both hosts read the Core assembly's informational version through Runtime. `Alpine.Tests` checks that value against the assembly metadata and verifies the dependency graph in the generated build manifest.
 
+## Run the headless replay
+
+```text
+dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --scenario gate --seed 41 --ticks 12 --expect docs/e1/examples/gate-reference.json
+```
+
+The [E1-04 replay guide](docs/e1/headless-replay.md) documents recorded inputs, the JSON report and the E1-09 parity fixture.
+
 ## Consume the local SDK
 
 The [E1-02 package guide](docs/e1/package-smoke.md) shows how to pack `Alpine.Core`, verify an explicit engine lock, run the disposable consumer and restore the exact package in a separate project.

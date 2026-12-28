@@ -1,3 +1,3 @@
-using Alpine.Runtime;
+using Alpine.Headless;
 
-return RuntimeBootstrap.Run(RuntimeHostKind.Headless, Console.Error);
+return ReplayCli.Run(args, Console.Out, Console.Error);

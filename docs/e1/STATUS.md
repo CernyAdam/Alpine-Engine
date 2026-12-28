@@ -7,7 +7,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 | E1-01 | Passed | macOS arm64, SDK 10.0.405, 2 tests passed and both bootstrap hosts exited 0 |
 | E1-02 | Passed | macOS arm64, local Alpine.Core package and isolated net10.0 consumer passed twice, including lock rejection checks |
 | E1-03 | Passed | macOS arm64, 16 tests passed, both hosts exited 0 with JSON Lines on stderr, fresh package smoke passed |
-| E1-04 | Pending | Display-free replay |
+| E1-04 | Passed | macOS arm64, 21 tests passed, reference replay matched across three processes and under display isolation |
 | E1-05 | Pending | SDL binding and native loading |
 | E1-06 | Pending | Desktop window and shutdown |
 | E1-07 | Pending | Input and high DPI |
@@ -84,3 +84,45 @@ For E1-09 store each machine report in its own file. Merge both reports on the r
 
 - Package tool and external consumer builds reported 0 warnings and 0 errors. Pack created `Alpine.Core.0.1.0-dev.1.nupkg` and printed its existing missing-readme advisory. The isolated `net10.0` consumer restored, built and printed `0.1.0-dev.1+6c82b0e7b91f9a0a4dcd2f8806e0dfc695b9bda0`. The smoke tool rejected schema 2, a missing version field, an unavailable exact version and an altered archive. The fresh package digest remained `2a5631acec512ac745d1c2a1cf718ea199db1609cede07c703eb25aae9277ba1` through the rejection checks. The checked-in example still verified against the existing local archive.
 - Native Windows x64 runtime and package checks remain pending. Native focus and sleep/resume checks on both desktop platforms follow SDL window integration. Next prompt is [E1-04 · Build the headless replay scaffold](prompts/04-headless.md).
+
+### E1-04 · 2026-12-28
+
+- Tested uncommitted E1-04 changes over `5070c2d` on macOS 27.3.1 arm64 with SDK 10.0.405 and runtime 10.0.16. `Alpine.Headless` now generates or replays the schema 1 gate fixture, verifies a baseline with `--expect`, and can publish a report with `--report` or print build and runtime details with `--diagnostics`. Both execution modes use the E1-03 runtime host. The [replay guide](headless-replay.md) documents the flags, bounds, report and exit codes.
+- Locked restore succeeded, the Release build had 0 warnings and 0 errors, and all 21 tests passed with 0 skipped. The VSTest listener needed localhost access. With a temporary `libSDL3.dylib` marker in the Headless output, the filtered dependency test failed with `Unexpected native output`. The full suite passed after removing the marker.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter FullyQualifiedName~HeadlessOutputHasOnlyManagedEngineDependencies
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false
+  git diff --check
+  ```
+
+- Ran these commands in fresh processes with `DISPLAY` and `WAYLAND_DISPLAY` unset and SDL video and audio drivers set to `alpine-unavailable`. All three exited 0 with byte-identical stdout and four lifecycle records on stderr. The [recorded report](examples/gate-reference.json) is also the E1-09 parity input. At 12 of 12 ticks it recorded two committed events, one duplicate, four admitted tokens, one waiting token and both invariants true. Its fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`.
+
+  ```sh
+  reference=docs/e1/examples/gate-reference.json
+  run_root="$(mktemp -d "${TMPDIR:-/tmp}/Alpine E1-04.XXXXXX")"
+  unset DISPLAY WAYLAND_DISPLAY
+  export SDL_VIDEODRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --scenario gate --seed 41 --ticks 12 --culture en-US --expect "$reference" --report "$run_root/report.json"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$run_root/report.json" --culture fr-FR --frames-ms 25,115,40 --expect "$reference"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$run_root/report.json" --culture ar-SA --frames-ms 1290 --expect "$reference"
+  sed 's/"tick":4/"tick":7/' "$run_root/report.json" > "$run_root/changed.json"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$run_root/changed.json" --expect "$reference" --report "$run_root/report.json"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --scenario gate --seed 41 --ticks -1 --report "$run_root/report.json"
+  cmp "$reference" "$run_root/report.json"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --scenario gate --seed 41 --ticks 0
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --diagnostics
+  ```
+
+- Moving command 102 to tick 7 exited 4 with an assertion identifying `input` and `finalStateFingerprint`. A negative tick count exited 1. Both failures left stdout empty and the prior report unchanged. Zero ticks exited 0 with five waiting tokens and zero events and duplicates. Diagnostics exited 0 and reported macOS, Arm64 OS and process, .NET 10.0.16, and build `0.1.0-dev.1+5070c2da9a2ea48560e0eec428b52bb70c538044`.
+- Copied the apphost, its managed output and the reference into a temporary directory. From that directory the following isolated run returned 0 and `cmp result.json gate-reference.json` returned 0. The dyld initializer trace contained no SDL, AppKit, Cocoa, CoreGraphics, Metal, OpenGL, CoreAudio, AudioToolbox or AVFoundation initializer.
+
+  ```sh
+  profile='(version 1) (allow default) (deny mach-lookup) (deny iokit-open)'
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable DYLD_PRINT_INITIALIZERS=1 DOTNET_ROOT="$HOME/.dotnet" /usr/bin/sandbox-exec -p "$profile" ./Alpine.Headless --replay gate-reference.json --expect gate-reference.json > result.json 2> runtime.log
+  ```
+
+- Windows x64 replay parity and the native A01 desktop window checks remain pending for E1-09. Next prompt is [E1-05 · Isolate SDL3 and verify native loading](prompts/05-binding.md).

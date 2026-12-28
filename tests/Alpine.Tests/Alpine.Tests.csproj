@@ -11,4 +11,17 @@
     <ProjectReference Include="../../src/Alpine.Headless/Alpine.Headless.csproj" />
     <ProjectReference Include="../../src/Alpine.Desktop/Alpine.Desktop.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../docs/e1/examples/gate-reference.json" Link="gate-reference.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="RecordHeadlessOutputDirectory" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <AssemblyMetadata Include="HeadlessOutputDirectory"
+                        Value="%(ReferenceCopyLocalPaths.RootDir)%(ReferenceCopyLocalPaths.Directory)"
+                        Condition="'%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'Alpine.Headless.dll'" />
+    </ItemGroup>
+  </Target>
 </Project>
