@@ -12,11 +12,11 @@ The [technical plan](docs/Engine-plan.html) has 16 chapters. Start with the [cha
 
 The deliverable is a cleanly starting and stopping desktop host, a display-free replay scaffold, reliable window and input handling, a tested package boundary, automated checks, and evidence from both desktop platforms. GPU presentation, shaders, a full ECS, editor panels and resort logic come later. The separate game consumes a tested engine package through its own development process.
 
-## Build and run the bootstrap
+## Build and run
 
 Install the native [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for your machine and make `dotnet` available on `PATH`. If you installed it in `~/.dotnet` on macOS, run `export PATH="$HOME/.dotnet:$PATH"` in the current shell. The SDK pin in `global.json` selects 10.0.405 or a later stable patch in the 10.0.4xx feature band.
 
-Run these commands from the Git root using a macOS shell or Windows PowerShell. Restore uses the standard NuGet feed for MSTest and the pinned desktop SDL packages. Both bootstrap hosts start and stop a runtime session, report the same build identity in JSON Lines on stderr, and leave stdout available for machine-readable results. They require neither a display nor a game checkout.
+Run these commands from the Git root using a macOS shell or Windows PowerShell. Restore uses the standard NuGet feed for MSTest and the pinned desktop SDL packages. The tests, headless host and desktop diagnostics can run without a display. The interactive desktop launch requires a graphical session. Both hosts report the same build identity.
 
 ```text
 dotnet --version
@@ -25,11 +25,19 @@ dotnet restore --locked-mode
 dotnet build --configuration Release --no-restore
 dotnet test --configuration Release --no-build
 dotnet run --project src/Alpine.Headless --configuration Release --no-build
-dotnet run --project src/Alpine.Desktop --configuration Release --no-build
 dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics
 ```
 
-The [desktop SDL guide](docs/e1/sdl-binding.md) covers native diagnostics, loading, prerequisites and redistribution.
+### Open a native window
+
+Run the first command for an interactive window or the second for three timed cycles. Both commands work in a macOS shell and Windows PowerShell.
+
+```text
+dotnet run --project src/Alpine.Desktop --configuration Release --no-build
+dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 750 --cycles 3
+```
+
+Look for **Alpine Engine** and the build ID in the title bar. The client area is empty at this stage. Close the window to end the interactive run. The [desktop window guide](docs/e1/desktop-window.md) covers the smoke report and what to check on each platform. The [SDL binding guide](docs/e1/sdl-binding.md) covers diagnostics, loading, prerequisites and redistribution.
 
 ### Module dependencies
 

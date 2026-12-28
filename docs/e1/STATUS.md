@@ -9,7 +9,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 | E1-03 | Passed | macOS arm64, 16 tests passed, both hosts exited 0 with JSON Lines on stderr, fresh package smoke passed |
 | E1-04 | Passed | macOS arm64, 21 tests passed, reference replay matched across three processes and under display isolation |
 | E1-05 | Passed | macOS arm64 loaded packaged SDL 3.4.20, injected failure exited 1, 21 tests and the display-free replay passed. Native Windows x64 check pending. |
-| E1-06 | Pending | Desktop window and shutdown |
+| E1-06 | Passed | 33 tests and display-free replay passed. macOS Cocoa smoke opened and closed 3 windows with zero owned handles outstanding. Manual window controls and native Windows remain pending. |
 | E1-07 | Pending | Input and high DPI |
 | E1-08 | Pending | Verification and CI |
 | E1-09-Mac | Pending | Native Apple Silicon run |
@@ -154,3 +154,42 @@ For E1-09 store each machine report in its own file. Merge both reports on the r
   ```
 
 - A native Windows x64 diagnostic and event ABI run remain pending. Next prompt is [E1-06 · Launch and retire a native window](prompts/06-window.md).
+
+### E1-06 · 2026-12-28
+
+- Tested uncommitted changes over `f7cef6b` on macOS 27.3.1 arm64 with SDK 10.0.405, .NET 10.0.16 and packaged SDL 3.4.20. The default Desktop entry point opens a 960×540 resizable high-density window and waits for events on the thread that owns SDL video. `--smoke-ms <milliseconds> [--cycles <count>]` adds timed lifetimes and a JSON report. Each cycle uses RuntimeHost stages for video and window acquisition and destroys the window before releasing video. See the [interactive and timed launch guide for macOS and Windows](desktop-window.md).
+- Locked restore used the existing E1-05 package cache with audit disabled for the offline restore. The Release build had 0 warnings and 0 errors. VSTest passed 33 of 33 with localhost access. The 12 new fake-platform cases exercise failed initialization and creation, failure after acquisition, original SDL error retention through cleanup failure, idempotent shutdown, close and quit, resize and window-state changes, cancellation and repeated timed runs, including continuous events.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode --packages "$verification_packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  timeout -k 5s 45s dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --diagnostics --simulate-sdl-load-failure
+  SDL_VIDEO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 25 --cycles 2
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 0
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 25 --cycles 101
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --help
+  ```
+
+- The native probe reported `osx-arm64` and SDL `3.4.20` with exit 0. The injected loader failure exited 1 with `nativeLoadFailed`. The unavailable video driver exited 1 with the original SDL initialization error and zero open, closed and outstanding ownership counts. Invalid duration and cycle values exited 1 with usage, and help exited 0. The sandboxed Cocoa launch also exited cleanly with code 1 and reported that the driver found no displays.
+- With desktop access the following Cocoa runs both exited 0 with three opens, three closes and zero owned windows and video references after each cycle. The first run reported 2,582.045 ms and the second 2,556.838 ms wall time. Both reported 960×540 logical and 1920×1080 drawable pixels, a focus-gained event and final flags `focused: true`, `minimized: false`. `/usr/bin/time -l` independently measured 131,579,904 bytes of peak process RSS for the second run. A separate bounded launch of the Release apphost with zero arguments stayed open until the test sent SIGINT, then exited 0 with `cancelled`, one open, one close and zero outstanding ownership.
+
+  ```sh
+  env -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER timeout -k 3s 15s dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 750 --cycles 3
+  /usr/bin/time -l src/Alpine.Desktop/bin/Release/net10.0/Alpine.Desktop --smoke-ms 750 --cycles 3
+  src/Alpine.Desktop/bin/Release/net10.0/Alpine.Desktop
+  ```
+
+- With display variables unset and SDL drivers set to `alpine-unavailable`, all three replay processes exited 0 and matched the reference byte for byte. The isolated Headless apphost also exited 0 under the E1-04 `sandbox-exec` profile denying display access, with no SDL, display, graphics or audio initializers. The fingerprint remains `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`.
+
+  ```sh
+  reference=docs/e1/examples/gate-reference.json
+  unset DISPLAY WAYLAND_DISPLAY
+  export SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --scenario gate --seed 41 --ticks 12 --culture en-US --report "$verification_dir/gate-report.json" --expect "$reference"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$verification_dir/gate-report.json" --culture fr-FR --frames-ms 25,115,40 --expect "$reference"
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$verification_dir/gate-report.json" --culture ar-SA --frames-ms 1290 --expect "$reference"
+  ```
+
+- Pending native checks include macOS title-bar resize, minimize, restore and close, and Command-Q. Desktop controls timed out before they could drive the test window. The watchdog cancelled the temporary test app and both owned counts returned to zero. The Windows x64 native probe, event ABI, build and test suite, replay, and interactive and timed window checks remain pending. Use the exact commands in the [launch guide](desktop-window.md). The 100-cycle run on each platform is reserved for E1-09. Next prompt is [E1-07 · Handle input, high DPI and suspension](prompts/07-input.md).

@@ -1,11 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
+using Alpine.Desktop;
 using Alpine.Platform.Sdl;
 using Alpine.Runtime;
 
-const string Usage = "Usage: Alpine.Desktop [--diagnostics [--simulate-sdl-load-failure] | --help]";
-
-if (args.Length == 0)
-    return RuntimeBootstrap.Run(RuntimeHostKind.Desktop, Console.Error);
+const string Usage = "Usage: Alpine.Desktop [--smoke-ms <1-60000> [--cycles <1-100>] | " +
+    "--diagnostics [--simulate-sdl-load-failure] | --help]";
 
 if (args is ["--help"])
 {
@@ -13,34 +13,74 @@ if (args is ["--help"])
     return 0;
 }
 
-var injectResolverFailure = args is ["--diagnostics", "--simulate-sdl-load-failure"];
-if (args is not ["--diagnostics"] && !injectResolverFailure)
+if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"])
+    return RunDiagnostics(args.Length == 2);
+
+int? smokeMilliseconds = null;
+var cycles = 1;
+if (args.Length != 0)
 {
-    Console.Error.WriteLine(Usage);
-    return 1;
+    if (args is ["--smoke-ms", var duration, ..] &&
+        int.TryParse(duration, NumberStyles.None, CultureInfo.InvariantCulture, out var milliseconds) &&
+        milliseconds is >= 1 and <= 60_000 &&
+        (args.Length == 2 || (args is [_, _, "--cycles", var count] &&
+            int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out cycles) &&
+            cycles is >= 1 and <= 100)))
+    {
+        smokeMilliseconds = milliseconds;
+    }
+    else
+    {
+        Console.Error.WriteLine(Usage);
+        return 1;
+    }
 }
 
-var operationId = Guid.NewGuid();
-var build = RuntimeInfo.InformationalVersion;
-var result = SdlPlatform.Probe(injectResolverFailure);
-Console.Error.WriteLine(JsonSerializer.Serialize(new
+using var cancellation = new CancellationTokenSource();
+Console.CancelKeyPress += Cancel;
+try
 {
-    severity = result.Error is null ? "information" : "error",
-    subsystem = "platform",
-    @event = "sdlNativeProbe",
-    build,
-    operationId,
-    host = "desktop",
-    utc = DateTimeOffset.UtcNow,
-    osFamily = result.OsFamily,
-    osArchitecture = result.OsArchitecture.ToString(),
-    processArchitecture = result.ProcessArchitecture.ToString(),
-    target = result.Target,
-    expectedLibrary = result.ExpectedLibrary,
-    expectedNativeVersion = result.ExpectedNativeVersion,
-    nativeVersion = result.NativeVersion,
-    error = result.Error,
-    remediation = result.Remediation,
-    injectedResolverFailure = injectResolverFailure
-}));
-return result.Error is null ? 0 : 1;
+    var windowHost = new DesktopWindowHost(new SdlDesktopWindow(), Console.Error, TimeProvider.System);
+    var report = windowHost.Run(smokeMilliseconds, cycles, cancellation.Token);
+    if (smokeMilliseconds.HasValue)
+        Console.WriteLine(JsonSerializer.Serialize(report, DesktopWindowHost.JsonOptions));
+    return report.ExitCode;
+}
+finally
+{
+    Console.CancelKeyPress -= Cancel;
+}
+
+void Cancel(object? sender, ConsoleCancelEventArgs eventArgs)
+{
+    eventArgs.Cancel = true;
+    cancellation.Cancel();
+}
+
+static int RunDiagnostics(bool injectResolverFailure)
+{
+    var operationId = Guid.NewGuid();
+    var build = RuntimeInfo.InformationalVersion;
+    var result = SdlPlatform.Probe(injectResolverFailure);
+    Console.Error.WriteLine(JsonSerializer.Serialize(new
+    {
+        severity = result.Error is null ? "information" : "error",
+        subsystem = "platform",
+        @event = "sdlNativeProbe",
+        build,
+        operationId,
+        host = "desktop",
+        utc = DateTimeOffset.UtcNow,
+        osFamily = result.OsFamily,
+        osArchitecture = result.OsArchitecture.ToString(),
+        processArchitecture = result.ProcessArchitecture.ToString(),
+        target = result.Target,
+        expectedLibrary = result.ExpectedLibrary,
+        expectedNativeVersion = result.ExpectedNativeVersion,
+        nativeVersion = result.NativeVersion,
+        error = result.Error,
+        remediation = result.Remediation,
+        injectedResolverFailure = injectResolverFailure
+    }));
+    return result.Error is null ? 0 : 1;
+}
