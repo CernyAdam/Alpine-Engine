@@ -1,3 +1,3 @@
 using Alpine.Runtime;
 
-Console.WriteLine($"Alpine Headless {RuntimeInfo.InformationalVersion} (bootstrap)");
+return RuntimeBootstrap.Run(RuntimeHostKind.Headless, Console.Error);

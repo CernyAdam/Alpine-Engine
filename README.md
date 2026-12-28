@@ -16,7 +16,7 @@ The deliverable is a cleanly starting and stopping desktop host, a display-free 
 
 Install the native [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for your machine and make `dotnet` available on `PATH`. If you installed it in `~/.dotnet` on macOS, run `export PATH="$HOME/.dotnet:$PATH"` in the current shell. The SDK pin in `global.json` selects 10.0.405 or a later stable patch in the 10.0.4xx feature band.
 
-Run these commands from the Git root using a macOS shell or Windows PowerShell. The bootstrap uses the standard NuGet feed to restore the MSTest dependencies. Both hosts are console entry points that report the same build identity and exit. They require neither a display nor a game checkout.
+Run these commands from the Git root using a macOS shell or Windows PowerShell. The bootstrap uses the standard NuGet feed to restore the MSTest dependencies. Both hosts start and stop a runtime session, report the same build identity in JSON Lines diagnostics on stderr, and leave stdout available for machine-readable results. They require neither a display nor a game checkout.
 
 ```text
 dotnet --version

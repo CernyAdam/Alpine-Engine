@@ -1,3 +1,3 @@
 using Alpine.Runtime;
 
-Console.WriteLine($"Alpine Desktop {RuntimeInfo.InformationalVersion} (bootstrap)");
+return RuntimeBootstrap.Run(RuntimeHostKind.Desktop, Console.Error);

@@ -6,7 +6,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 |---|---|---|
 | E1-01 | Passed | macOS arm64, SDK 10.0.405, 2 tests passed and both bootstrap hosts exited 0 |
 | E1-02 | Passed | macOS arm64, local Alpine.Core package and isolated net10.0 consumer passed twice, including lock rejection checks |
-| E1-03 | Pending | Lifecycle and time |
+| E1-03 | Passed | macOS arm64, 16 tests passed, both hosts exited 0 with JSON Lines on stderr, fresh package smoke passed |
 | E1-04 | Pending | Display-free replay |
 | E1-05 | Pending | SDL binding and native loading |
 | E1-06 | Pending | Desktop window and shutdown |
@@ -46,3 +46,41 @@ For E1-09 store each machine report in its own file. Merge both reports on the r
 - Both runs produced `artifacts/packages/0.1.0-dev.1/Alpine.Core.0.1.0-dev.1.nupkg`. Archive inspection showed `lib/net10.0/Alpine.Core.dll` and NuGet metadata only. Each external consumer restored from the local feed into a fresh cache, built with 0 warnings and 0 errors, and printed `0.1.0-dev.1+e648c71006c586ae79adac0c204f1e01c88e2d59`. Both runs rejected schema 2, an absent version field, the unavailable exact version `0.0.0-missing` and a modified archive copy.
 - Original SHA-256 stayed `398371bcbdbcfdbf6284d486bb19df7c7ce3353f850163d7470370407f92daa1` throughout run 1 and `a4f75de70e0ebec3dec02b06ae4de5b36a2fe3011b8b01260f06065178dfac87` throughout run 2. The user NuGet configuration digest matched before and after the two runs. `dotnet run --project tools/Alpine.PackageSmoke --configuration Release --no-build -- verify-lock "docs/e1/examples/engine.lock.json"` verified the example against run 2's archive. The guide's macOS import also restored, built and ran in a separate temporary project.
 - Native Windows x64 package and PowerShell checks remain pending. Next prompt is [E1-03 · Implement lifecycle, clocks and diagnostics](prompts/03-runtime.md).
+
+### E1-03 · 2026-12-28
+
+- Tested uncommitted E1-03 changes over `6c82b0e` on macOS 27.3.1 arm64 with SDK 10.0.405 and runtime 10.0.16. Both entry points now use `RuntimeHost` through `RuntimeBootstrap`. The host runs ordered service initialization, reverse cleanup and real-time or explicit ticks. The fixed-step clock accepts an injected monotonic `TimeProvider`, retains fractional time and outstanding ticks, and supports independent pause leases and deliberate rebasing. Diagnostics use operation-scoped bounded history and JSON Lines on stderr.
+- Ran the following commands from the Git root with the installed SDK on `PATH`.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false
+  env -u DISPLAY -u WAYLAND_DISPLAY dotnet run --project src/Alpine.Headless --configuration Release --no-build
+  env -u DISPLAY -u WAYLAND_DISPLAY dotnet run --project src/Alpine.Desktop --configuration Release --no-build
+  python3 docs/build_plan.py
+  git diff --check
+  ```
+
+- Locked restore reported all projects up to date. Release build reported 0 warnings and 0 errors. VSTest initially reported `SocketException (13): Permission denied` on its local listener. The same test command with localhost access reported 16 passed, 0 failed and 0 skipped. The cases cover fractional accumulation, slow-frame debt, overlapping pauses, declared suspend, cancellation and repeated disposal, injected failures at each service and clock startup stage, and overlapping sessions. Both hosts exited 0 with empty stdout and four stderr JSON records in order, `initializing`, `running`, `stopping` and `disposed`. Both reported build `0.1.0-dev.1+6c82b0e7b91f9a0a4dcd2f8806e0dfc695b9bda0`. The plan generator reported 16 chapters and 31 tables. `git diff --check` exited 0.
+- Packed and tested a fresh archive in an isolated temporary directory using the E1-02 tool.
+
+  ```sh
+  dotnet restore tools/Alpine.PackageSmoke/Alpine.PackageSmoke.csproj --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build tools/Alpine.PackageSmoke/Alpine.PackageSmoke.csproj --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  smoke_root="$(mktemp -d "${TMPDIR:-/tmp}/Alpine E1-03.XXXXXX")"
+  trap 'rm -rf -- "$smoke_root"' EXIT
+  cp Alpine.slnx global.json "$smoke_root/"
+  dotnet pack src/Alpine.Core/Alpine.Core.csproj --configuration Release --no-build --no-restore -m:1 -nr:false -p:PackageOutputPath="$smoke_root/artifacts/packages/0.1.0-dev.1"
+  smoke_tool="$PWD/tools/Alpine.PackageSmoke/bin/Release/net10.0/Alpine.PackageSmoke.dll"
+  (
+    cd "$smoke_root"
+    dotnet "$smoke_tool" write-lock 0.1.0-dev.1
+    dotnet "$smoke_tool" smoke "artifacts/packages/0.1.0-dev.1/engine.lock.json"
+  )
+  dotnet "$smoke_tool" verify-lock "docs/e1/examples/engine.lock.json"
+  ```
+
+- Package tool and external consumer builds reported 0 warnings and 0 errors. Pack created `Alpine.Core.0.1.0-dev.1.nupkg` and printed its existing missing-readme advisory. The isolated `net10.0` consumer restored, built and printed `0.1.0-dev.1+6c82b0e7b91f9a0a4dcd2f8806e0dfc695b9bda0`. The smoke tool rejected schema 2, a missing version field, an unavailable exact version and an altered archive. The fresh package digest remained `2a5631acec512ac745d1c2a1cf718ea199db1609cede07c703eb25aae9277ba1` through the rejection checks. The checked-in example still verified against the existing local archive.
+- Native Windows x64 runtime and package checks remain pending. Native focus and sleep/resume checks on both desktop platforms follow SDL window integration. Next prompt is [E1-04 · Build the headless replay scaffold](prompts/04-headless.md).

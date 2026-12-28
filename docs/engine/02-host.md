@@ -15,6 +15,16 @@ Read the project and app version first. Create an operation log before loading n
 
 Use .NET 10 LTS at inception. Pin the tested feature band and patch in the tool manifest and keep security servicing current. Microsoft's [support table](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) lists support through November 14, 2028. Plan a supported-runtime upgrade rehearsal at least six months before that date. Expect a long-lived project to cross runtime generations.
 
+### Managed runtime session
+
+Both entry points use a single-use `Alpine.Runtime.RuntimeHost`. Give each host its own clock, diagnostics and service instances. Register prerequisites before their dependents. `Start` enters `Initializing` and returns true when the host reaches `Running`. A failing initializer cleans up its own partial work. The host enters `Stopping`, disposes successful stages in reverse order and reaches `Disposed`, even when a stage throws during disposal. Call `Stop` or `Dispose` repeatedly as needed. Startup, tick and cleanup failures set exit code 1. Normal completion and cooperative cancellation use 0.
+
+Drive the session and its clock from one owner thread. A token can request cancellation from any thread. The host checks it between startup stages and at tick boundaries, so a running tick completes before shutdown. `AdvanceFrame` spends at most the configured number of fixed ticks, retaining whole-tick debt and the fractional remainder. `AdvanceTicks` runs an explicit count without sampling elapsed wall time. Both methods number ticks from 1 and count them after the callback returns successfully.
+
+The clock takes a monotonic `TimeProvider`, a fixed tick rate and a positive rational time scale configured per session. `Pause` returns a lease for the caller's pause reason. Hold separate leases for focus loss and other reasons, and release only the lease owned by the caller. Releasing the last lease resumes accrual from the current timestamp. After a declared interruption, call `RebaseWallTime` before the next sample to exclude the unsampled gap while retaining previously earned ticks and fractional time. Rebase leaves active pauses in effect.
+
+Each session records severity, subsystem, event, build, operation ID and UTC time in a bounded history, with tick or startup stage when applicable. The bootstrap writes JSON Lines to stderr and reserves stdout for results. Failure messages use fixed text and stage numbers so exception details stay out of the log.
+
 ## Device and input contract
 
 Start by evaluating [ppy.SDL3-CS](https://www.nuget.org/packages/ppy.SDL3-CS) against the SDL release selected for the project. Verify GPU API coverage, library loading, symbol availability, struct layout, event sizes, callbacks and redistribution on each target. Keep the binding in platform assemblies. If a necessary symbol is missing, isolate a small binding or change bindings before committing editor and game code to it.
