@@ -1,0 +1,45 @@
+# E1-08 workflow candidate. Unverified until it runs on GitHub Actions.
+name: E1 foundation verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: osx-arm64
+          - runner: windows-2025
+            target: win-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Alpine Engine
+    env:
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+      MSBUILDDISABLENODEREUSE: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Alpine Engine
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: Alpine Engine/global.json
+      - name: Run E1 verification
+        run: dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target ${{ matrix.target }}
+      - name: Upload redacted verification summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e1-verification-${{ matrix.target }}
+          path: Alpine Engine/artifacts/e1-verify/*.json
+          if-no-files-found: warn
