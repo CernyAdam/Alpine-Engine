@@ -90,6 +90,6 @@ dotnet test Alpine.slnx --configuration Release --no-build --filter FullyQualifi
 
 ## GitHub Actions
 
-Run [E1 Windows x64 verification](../../.github/workflows/e1-windows-x64.yml) manually from the Actions tab. It uses the SDK version pinned in `global.json` and runs the same target-specific verifier in a checkout named `Alpine Engine`. Download the `e1-verification-win-x64` artifact for the redacted summary.
+Run [E1 Windows x64 verification](../../.github/workflows/e1-windows-x64.yml) manually from the Actions tab. It also runs on pull requests into `main` that change the workflow. It uses the SDK version pinned in `global.json` and runs the same target-specific verifier in a checkout named `Alpine Engine`. Download the `e1-verification-win-x64` artifact for the redacted summary.
 
 GitHub lists `windows-2025` as x64 for standard hosted runners. The verifier checks the actual OS and process architectures. This workflow supplies automated evidence. Record A01 and A02 on a physical desktop as described above. [GitHub-hosted runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
