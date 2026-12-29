@@ -22,6 +22,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #d88a21;outline-offset:3p
 nav button{display:flex;gap:14px;align-items:baseline;text-align:left;background:transparent;border-color:transparent;padding:10px}
 nav span{font:12px ui-monospace,monospace;opacity:.8}
 nav button[aria-current]{background:#18374e;color:#fff}
+@media(min-width:851px){
+ aside{max-height:calc(100vh - 30px);overflow:auto}
+ nav:has(button:nth-child(11)) button{padding:5px 10px}
+}
 .card{background:#fff;border:1px solid #d7e3ed;border-radius:16px;padding:clamp(17px,3vw,34px);box-shadow:0 4px 10px #0f274007}
 h2{font-size:clamp(24px,3vw,32px);line-height:1.22;letter-spacing:-.03em;margin:9px 0}
 #detail{color:#435c72}
@@ -67,7 +71,7 @@ function show(){
  el("#prompt").textContent=s.full;el("#source").href=s.file;el("#msg").textContent="";
  el("#prev").disabled=current===0;el("#next").disabled=current===steps.length-1;
  document.querySelectorAll("nav button").forEach((b,i)=>{if(current===i)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")});
- el('[aria-current]').scrollIntoView({block:"nearest",inline:"nearest"});window.scrollTo(0,0);
+ window.scrollTo(0,0);el('[aria-current]').scrollIntoView({block:"nearest",inline:"nearest"});
 }
 el("#prev").onclick=()=>go(current-1);el("#next").onclick=()=>go(current+1);
 for(const button of document.querySelectorAll("[data-copy]")){

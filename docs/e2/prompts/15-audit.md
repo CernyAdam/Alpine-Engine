@@ -1,0 +1,12 @@
+# E2-15 · Audit graphics parity and decide E2 readiness
+
+Work in the existing Alpine Engine Git root. Execute E2-15 only. Read applicable repository instructions and docs/e2/STATUS.md. Inspect git status and relevant code. Preserve unrelated work. Do not initialize a repository, edit SkiGame, commit, push or begin E3.
+
+Audit the existing implementation and both native reports. Read docs/engine/01-sdk.md, 02-host.md, 05-content.md, 06-render.md, 14-quality.md and 15-roadmap.md, the E1 handoff and audit, docs/e2/VERIFY.md and available docs/e2/evidence/ files. Inspect source, tests, manifests, captures and numeric results. Complete the gap analysis even if a report or machine is missing.
+
+1. Confirm E1 readiness and rerun available verification from the reviewed checkout. Check SDL isolation, package boundaries, clean launches and deterministic replay. Match both hosts to current source, SDK, tool locks, shader sources, content, settings and camera markers. Flag stale or unverifiable artifacts. Allow documented target-specific outputs.
+2. Compare native win-x64 Direct3D 12 and osx-arm64 Metal results. Inspect fixed views of the triangle, cube, sphere, rotating textured chair, mirror, lit hillside and moving instances. Check readbacks against their independent expectations and declared tolerances. Compare draw and workload counters and identify missing measurements. Keep optional scale experiments distinct from required E2 evidence.
+3. Evaluate A03 winding, swatches, UVs and depth, A04 precise slot rejection with a surviving live pipeline, and A05 close during upload and ordered recreation with no invalid submission. Reconcile ownership by type and generation, including resize and shutdown. Record whether to keep the current SDL binding and drivers, or the smallest failing case and repair needed.
+4. Write docs/e2/ACCEPTANCE.md with a per-host requirement matrix, evidence references, actual results, reproduction commands, risks and one verdict. Use Passed, Failed or Pending for each check. Mark Ready only when prerequisites and all required E2 evidence pass on both native targets. Otherwise mark Blocked and give the shortest repair sequence with owning task IDs and affected reruns.
+
+Update E2-15 and append a dated entry to docs/e2/STATUS.md. Report the verdict, command results and report path. Give the E3 starting point if ready or a focused repair prompt for the first blocker. Leave code, baselines and previous evidence unchanged. Do not tag or publish a release.

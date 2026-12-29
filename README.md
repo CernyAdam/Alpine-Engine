@@ -2,9 +2,16 @@
 
 A standalone desktop 3D engine and visual editor planned for C# on .NET 10, SDL3, Windows x64 and Apple Silicon macOS. This repository owns the engine specification, SDK and tools. Ski Resort Tycoon is a separate consumer. No game checkout is required.
 
-## Start the foundation milestone
+## Codex prompts
 
-**[Open the E1 Codex prompt deck](docs/E1-prompts.html)** in a local browser, or use the [Markdown index](docs/e1/README.md). Open this Git root as the project in Codex. Copy one full prompt at a time, beginning with E1-01. Use the same checkout and branch across sessions. Review the diff and the [handoff record](docs/e1/STATUS.md) between tasks.
+Open this Git root as the project in Codex and open a prompt deck in a local browser. Copy one prompt at a time. Use the same checkout and branch across sessions. Review the diff, test results and handoff record between tasks.
+
+| Milestone | Prompt deck | Markdown | Handoff |
+|---|---|---|---|
+| E1 · Foundation | [10 prompts](docs/E1-prompts.html) | [Run instructions](docs/e1/README.md) | [E1 status](docs/e1/STATUS.md) |
+| E2 · Graphics | [15 prompts](docs/E2-prompts.html) | [Run instructions](docs/e2/README.md) | [E2 status](docs/e2/STATUS.md) |
+
+Start with E1-01 in a new project. For graphics, review the E1 handoff and begin with [E2-01](docs/e2/prompts/01-device.md). The sequence goes from an SDL GPU probe to a lit hillside with a rotating textured chair and moving instances. Run E2-14 on both Metal and Direct3D 12 before the E2-15 audit.
 
 The [technical plan](docs/Engine-plan.html) has 16 chapters. Start with the [charter](docs/engine/00-charter.md), [SDK layout](docs/engine/01-sdk.md), [host contract](docs/engine/02-host.md), [acceptance tests](docs/engine/14-quality.md) and [roadmap](docs/engine/15-roadmap.md). This copy is the standalone source of truth for future engine changes. The earlier bundled copy in the game repository records the original design.
 
@@ -65,4 +72,12 @@ The [E1-02 package guide](docs/e1/package-smoke.md) shows how to pack `Alpine.Co
 
 ## Maintaining the documents
 
-The numbered Markdown chapters in `docs/engine/` and prompt files in `docs/e1/prompts/` are editable. Run `python3 docs/build_plan.py` with markdown-it-py and beautifulsoup4 for the illustrated technical plan. Run `python3 docs/e1/build_prompts.py` with standard Python 3 to regenerate the prompt deck and Markdown index. Neither step needs the game repository. The static HTML files open offline, and the deck never executes a prompt.
+Edit prompts in `docs/e1/prompts/` or `docs/e2/prompts/` and chapters in `docs/engine/`. Each prompt builder uses standard Python 3 and the shared `docs/deck.template.html` to regenerate its offline deck and Markdown index. The plan builder also needs markdown-it-py and beautifulsoup4.
+
+```text
+python3 docs/e1/build_prompts.py
+python3 docs/e2/build_prompts.py
+python3 docs/build_plan.py
+```
+
+The decks only display and copy prompts. Regeneration leaves handoff records and evidence intact.

@@ -36,7 +36,7 @@ The [E1 prompt sequence](../E1-prompts.html) expands foundation work into indivi
 | 9 | Render a small procedural hillside and a repeated test object. | A fixed camera produces comparable captures and stable counters on both platforms. |
 | 10 | Package both hosts, rehearse a clean install and log first risk findings. | Record setup time, dependency footprint and next decision. Repeat incomplete work before scaling. |
 
-A session is a work package, not a calendar day. Sessions 6–10 preview E2 tasks. Complete E1 shutdown and diagnostic checks before adding more advanced systems.
+Each session covers a work package and may take several days. Sessions 6–10 preview the [E2 graphics prompts](../E2-prompts.html). Complete E1 shutdown and diagnostic checks before adding more advanced systems. Run E2-14 on Apple Silicon and Windows x64, then compare both reports in E2-15.
 
 ## Ownership budget
 

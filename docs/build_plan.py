@@ -9,6 +9,7 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parent
 FILES = {"engine": "Engine-plan.html"}
+DECKS = {"E1-prompts.html": "E1 · Foundation", "E2-prompts.html": "E2 · Graphics"}
 MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
@@ -61,8 +62,8 @@ def chapter(path, index):
     doc = BeautifulSoup(MD.render(path.read_text(encoding="utf-8")), "html.parser")
     for a in doc.find_all("a", href=True):
         url = urlsplit(a["href"])
-        if url.path == "../E1-prompts.html":
-            a["href"] = "E1-prompts.html"
+        if url.path.startswith("../") and url.path[3:] in DECKS:
+            a["href"] = a["href"][3:]
             continue
         if url.scheme or not url.path.endswith(".md"):
             continue
@@ -101,7 +102,8 @@ def edition(section):
     title = "Alpine Engine"
     kicker = "Engine &amp; editor &nbsp; / &nbsp; Technical plan 01"
     subtitle = "A reusable C# runtime and visual editor for Windows and macOS."
-    links = '<a class="companion" href="E1-prompts.html">E1 · Codex prompts ↗</a>'
+    links = ''.join(f'<a class="companion" href="{file}">{label} prompts ↗</a>'
+                    for file, label in DECKS.items())
     header = terrain_header()
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -125,7 +127,11 @@ def validate(editions):
             raise ValueError(f"Duplicate anchor in {name}")
         for a in doc.select("a[href]"):
             url = urlsplit(a["href"])
-            if url.scheme == "https" or url.path == "E1-prompts.html":
+            if url.scheme == "https":
+                continue
+            if url.path in DECKS:
+                if not (ROOT / url.path).is_file():
+                    raise ValueError(f"Missing prompt deck {url.path}")
                 continue
             target = docs[url.path or name]
             if url.fragment and target.find(id=url.fragment) is None:

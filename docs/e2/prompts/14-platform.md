@@ -1,0 +1,12 @@
+# E2-14 · Capture native graphics evidence on this computer
+
+Work in the existing Alpine Engine Git root. Execute E2-14 only. Read applicable repository instructions and docs/e2/STATUS.md. Inspect git status and relevant code. Preserve unrelated work. Do not initialize a repository, edit SkiGame, commit, push or begin E3.
+
+Run this prompt once on physical Apple Silicon macOS with Metal and once on physical Windows x64 with Direct3D 12. Test only the available machine in this session. Read docs/e2/VERIFY.md, docs/engine/06-render.md and A03–A05 in docs/engine/14-quality.md. Verify the reviewed implementation without changing code, fixtures, baselines or tolerances.
+
+1. Identify the revision, dirty state, tool locks and fixture hashes. Match source inputs across hosts, including uncommitted code, shaders, scripts and assets. Normalize text line endings and hash binary inputs unchanged. Exclude evidence and outputs. Record OS, hardware and process architecture, memory, GPU, driver, scale, resolution, power mode, SDK, SDL, shader tools and validation settings. Omit machine and user identifiers.
+2. Follow the E2-13 clean build and packaging recipe from empty derived caches. Run automation, the standalone replay and the packaged Desktop cold and warm. Verify requested and actual GPU backend, swapchain format, visible presentation, resize, minimize, restore, close and reopen. Record setup time, dependencies and any limits of the clean-launch test.
+3. Retain the triangle and A03 cube, sphere and rotating chair captures, readback values and anchor errors. For A04 record the mismatched slot and unchanged live result followed by a valid replacement. For A05 show upload overlap, close, simulated loss, fresh generation, successful redraw, ownership totals and zero invalid submissions.
+4. Capture the lit hillside and moving instances at identical poses. Record seed, ticks, counters, CPU, waits and available GPU timings. Preserve lossless images and summaries in ignored storage with relative paths and digests. Record any missing operator observations explicitly. Hosted CI, translation, emulation and cross-publishing cannot establish native GPU results.
+
+Write only the matching report under docs/e2/evidence/ (osx-arm64.md or win-x64.md), the E2-14-Mac or E2-14-Win row and a dated entry in docs/e2/STATUS.md. Include exact commands, expected and actual results, artifact inventory, gaps and next action. Mark this host Passed only with complete native evidence. Leave the other host's record intact. Identify the earliest repair task on failure.

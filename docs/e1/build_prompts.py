@@ -1,6 +1,9 @@
 """Generate offline reading and copy tools for the E1 Markdown prompts."""
 from pathlib import Path
-import json
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from prompt_deck import build_deck
 
 root = Path(__file__).resolve().parent
 steps = [
@@ -15,7 +18,6 @@ steps = [
     ("Both hosts", "Repeat on Mac and Windows with identical implementation inputs."),
     ("Sign-off", "Review both native reports and issue a readiness verdict."),
 ]
-prompts = []
 index = """# E1 · Foundation prompts
 
 Open this repository at the level containing the root README and .git in Codex. The local [prompt deck](../E1-prompts.html) has a copy button for every step. You can also paste one of the short instructions below into a fresh Codex thread in this project. They point at full instructions inside the checkout.
@@ -32,20 +34,6 @@ E1 ends with a working native window and a tested headless host. Graphics initia
 ## Copy one instruction at a time
 
 """
-files = sorted((root / "prompts").glob("*.md"))
-assert len(files) == len(steps)
-for i, (file, (phase, detail)) in enumerate(zip(files, steps), 1):
-    task = f"E1-{i:02d}"
-    text = file.read_text(encoding="utf-8").strip()
-    heading, body = text.split("\n\n", 1)
-    assert heading.startswith(f"# {task} · ") and f"Execute {task} only" in body
-    title = heading.split(" · ", 1)[1]
-    command = f"Read docs/e1/prompts/{file.name} and execute {task} in this repository. Follow its verification and handoff instructions."
-    prompts.append(dict(task=task, title=title, phase=phase, detail=detail,
-                        file=f"e1/prompts/{file.name}", full=heading[2:]+"\n\n"+body, command=command))
-    index += f"### [{task} · {title}](prompts/{file.name})\n\n{detail}\n\n```text\n{command}\n```\n\n"
-(root / "README.md").write_text(index.rstrip()+"\n",encoding="utf-8")
-template = (root / "deck.template.html").read_text(encoding="utf-8")
-payload = json.dumps(prompts,ensure_ascii=False).replace("</","<\\/")
-(root.parent / "E1-prompts.html").write_text(template.replace("/*DATA*/",payload),encoding="utf-8")
-print("Generated",len(prompts),"E1 prompts.")
+
+build_deck(root, "Foundation", steps, index,
+           "Run 09 on both systems. Compare both reports in 10.")

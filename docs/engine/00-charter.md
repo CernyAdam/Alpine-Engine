@@ -4,9 +4,9 @@ Alpine Engine is the working name for a reusable desktop 3D engine and visual ed
 
 > **The integrated demonstration.** On a Mac, import a chair model, place it on a hillside and animate its travel along a curve. Save the scene. Open it on Windows, move one support, undo the move and run the game. A headless run of the same project must be able to account for every seated rider without opening a window.
 
-## Start E1
+## Implementation prompts
 
-Open the [E1 Codex prompts](../E1-prompts.html). Each session has a concrete deliverable, required checks and a handoff for the next session. The foundation ends before GPU rendering.
+Start with the [E1 foundation prompts](../E1-prompts.html) for the window, input, diagnostics and headless host. The [E2 graphics prompts](../E2-prompts.html) pick up at the GPU probe and finish with a review of Metal and Direct3D 12 captures. Each session has a deliverable, required checks and a handoff.
 
 ## Read by task
 
