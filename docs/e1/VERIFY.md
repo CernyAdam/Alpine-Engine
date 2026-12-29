@@ -88,8 +88,8 @@ dotnet test Alpine.slnx --configuration Release --no-build --filter FullyQualifi
 3. Run the matching `--require-target` command, then the three desktop checks. Compare the replay fingerprint and normalized reference SHA-256 across the two summaries.
 4. Record machine evidence separately in `docs/e1/evidence/osx-arm64.md` and `docs/e1/evidence/win-x64.md`. Include revision, dirty state, SDK/runtime/SDL versions, physical and process architectures, OS, memory, GPU, display resolution and scale, and power mode. Include A01 launch/close/reopen, the 100-cycle ownership result, and A02 coordinates, resize/minimize/restore, focus/input cancellation, text/scroll and real sleep/resume. Leave any unobserved evidence pending. Omit machine and user identifiers, full local paths, private environment values and raw logs.
 
-## CI candidate
+## GitHub Actions
 
-The repository has no established CI provider. [The GitHub Actions candidate](ci/github-actions.yml) is **unverified** and is stored outside the active workflow directory. To adopt it, place it under `.github/workflows/` after review. The candidate runs the same target-specific command as local verification in a checkout named `Alpine Engine`. It uploads only redacted run summaries.
+Run [E1 Windows x64 verification](../../.github/workflows/e1-windows-x64.yml) manually from the Actions tab. It also runs on pull requests into `main` that change the workflow. It uses the SDK version pinned in `global.json` and runs the same target-specific verifier in a checkout named `Alpine Engine`. Download the `e1-verification-win-x64` artifact for the redacted summary.
 
-GitHub lists `macos-15` as arm64 and `windows-2025` as x64 for standard hosted runners. The job still checks the actual OS and process architectures during verification. The hosted runs can supply automated evidence only. [GitHub-hosted runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+GitHub lists `windows-2025` as x64 for standard hosted runners. The verifier checks the actual OS and process architectures. This workflow supplies automated evidence. Record A01 and A02 on a physical desktop as described above. [GitHub-hosted runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)

@@ -1,0 +1,58 @@
+name: E1 Windows x64 verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/e1-windows-x64.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Alpine Engine
+    env:
+      DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
+      MSBUILDDISABLENODEREUSE: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Alpine Engine
+          persist-credentials: false
+      - name: Read the pinned SDK version
+        id: sdk
+        run: |
+          $version = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/e1-dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          architecture: x64
+      - name: Run E1 verification
+        env:
+          EXPECTED_SDK_VERSION: ${{ steps.sdk.outputs.version }}
+        run: |
+          $selectedVersion = dotnet --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($selectedVersion -ne $env:EXPECTED_SDK_VERSION) {
+            throw "Expected .NET SDK $env:EXPECTED_SDK_VERSION but selected $selectedVersion."
+          }
+          dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target win-x64
+      - name: Upload redacted verification summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e1-verification-win-x64
+          path: Alpine Engine/artifacts/e1-verify/*.json
+          if-no-files-found: warn
