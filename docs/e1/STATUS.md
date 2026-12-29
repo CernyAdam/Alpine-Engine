@@ -13,7 +13,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 | E1-07 | Passed | 51 tests, byte-identical display-free replay, and macOS Cocoa diagnostics passed. Physical input, sleep and native Windows scaling remain pending for E1-09. |
 | E1-08 | Passed | macOS arm64 end-to-end verification and zero-test rejection passed. Native GUI evidence is pending on both hosts. The CI candidate is unverified. |
 | E1-09-Mac | Passed | 2026-12-29, `08c8757`. Native arm64 automation passed (51 tests). A01 passed normal close and reopen and 100 Cocoa cycles. A02 passed at 2×, including held-input cancellation and native sleep/wake without a tick burst. [macOS evidence](evidence/osx-arm64.md) |
-| E1-09-Win | Pending | Native Windows x64 run |
+| E1-09-Win | Blocked | 2026-12-29. Hosted Windows x64 automation passed (51 tests, matching macOS replay, SDL 3.4.20). A01 and A02 require a physical Windows x64 desktop. [Windows evidence](evidence/win-x64.md) |
 | E1-10 | Pending | Acceptance audit |
 
 ## Session log
