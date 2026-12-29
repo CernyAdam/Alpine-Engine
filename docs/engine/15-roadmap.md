@@ -38,6 +38,8 @@ The [E1 prompt sequence](../E1-prompts.html) expands foundation work into indivi
 
 Each session covers a work package and may take several days. Sessions 6–10 preview the [E2 graphics prompts](../E2-prompts.html). Complete E1 shutdown and diagnostic checks before adding more advanced systems. Run E2-14 on Apple Silicon and Windows x64, then compare both reports in E2-15.
 
+The [E3 ECS and scenes prompts](../E3-prompts.html) use a synthetic day to check who gets the last seat across worker counts and after a reload. Measure the owned store and Arch on each host in E3-14, document the choice in E3-15 and verify the selected store on both desktops before the E3-17 audit.
+
 ## Ownership budget
 
 The owner accepts roughly 6–12 months of **additional** effort for reusable technology. Separate shared work, game work and engine-only work in the time log. A game needs terrain and routing in either case. Count reusable editor infrastructure, custom graphics maintenance and multi-project support separately. Review the cost of the same feature with a conventional host before labeling its whole duration as overhead.

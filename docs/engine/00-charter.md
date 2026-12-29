@@ -6,7 +6,7 @@ Alpine Engine is the working name for a reusable desktop 3D engine and visual ed
 
 ## Implementation prompts
 
-Start with the [E1 foundation prompts](../E1-prompts.html) for the window, input, diagnostics and headless host. The [E2 graphics prompts](../E2-prompts.html) pick up at the GPU probe and finish with a review of Metal and Direct3D 12 captures. Each session has a deliverable, required checks and a handoff.
+Start with the [E1 foundation prompts](../E1-prompts.html) for the window, input, diagnostics and headless host. The [E2 graphics prompts](../E2-prompts.html) pick up at the GPU probe and finish with a review of Metal and Direct3D 12 captures. The [E3 ECS and scenes prompts](../E3-prompts.html) connect the simulation to the hillside, test save and reload, and compare storage implementations. Each session has a deliverable, required checks and a handoff.
 
 ## Read by task
 

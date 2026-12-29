@@ -1,0 +1,12 @@
+# E3-17 · Audit determinism, persistence and E3 readiness
+
+Work in the existing Alpine Engine Git root. Execute E3-17 only. Read applicable repository instructions and docs/e3/STATUS.md. Inspect git status and relevant code. Preserve unrelated work. Do not initialize a repository, edit SkiGame, commit, push or begin E4.
+
+Audit the checkout even when a report is missing. Read docs/engine/01-sdk.md, 03-ecs.md, 04-scenes.md, 14-quality.md and 15-roadmap.md, the E1 and E2 handoffs and audits, docs/e3/VERIFY.md, TRIAL.md, ECS-DECISION.md and available E3 evidence. Inspect tests, production manifests, actual measurements, captures and checkpoint results. Complete a gap analysis for missing inputs.
+
+1. Confirm E1 and E2 readiness. Rerun available verification and check display-free isolation. Match the two trial reports to their benchmark inputs and both final reports to the reviewed production inputs. Explain any intervening changes and invalidate affected evidence. Verify selection arithmetic, memory and metadata evidence, exact versions, archived baseline and one production store.
+2. Evaluate A06 stale-handle rejection, A07 full-day serial and parallel party order, seat winners, dispatch IDs and currency totals, and A08 changed-layout reference and field equality on both hosts. Compare discrete results across hosts. Check the duplicate departure, tick-11 restore through tick 20 and mid-day continuation. A matching final count alone cannot establish equal ordering.
+3. Review scene ID preservation, activation failures, graph closures, pause behavior and immutable views. Compare the moving carriers at fixed markers on Metal and Direct3D 12 with the same Headless run. Check declared transform tolerances, ownership and any unexplained gaps.
+4. Write docs/e3/ACCEPTANCE.md with a per-host matrix, evidence references, actual outcomes, reproduction commands, remaining risks and one verdict. Use Passed, Failed or Pending for each check. Mark Ready only when prerequisites, storage selection and all required E3 evidence pass on both native targets. Otherwise mark Blocked with the shortest repair sequence and affected reruns.
+
+Update E3-17 and append a dated entry to docs/e3/STATUS.md. Report the verdict, command results and report path. Give the E4 starting point if ready or a focused repair prompt for the first blocker. Leave code, baselines and prior evidence unchanged. Do not tag or publish a release.

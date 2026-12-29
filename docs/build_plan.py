@@ -9,7 +9,11 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parent
 FILES = {"engine": "Engine-plan.html"}
-DECKS = {"E1-prompts.html": "E1 · Foundation", "E2-prompts.html": "E2 · Graphics"}
+DECKS = {
+    "E1-prompts.html": "E1 · Foundation",
+    "E2-prompts.html": "E2 · Graphics",
+    "E3-prompts.html": "E3 · ECS and scenes",
+}
 MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
