@@ -1,0 +1,14 @@
+# E4-19 · Verify the editor and save a portable chair project
+
+Work in the existing Alpine Engine Git root. Execute E4-19 only. Read applicable repository instructions and docs/e4/STATUS.md. Inspect git status and relevant code. Preserve unrelated work. Do not initialize a repository, edit SkiGame, commit, push or begin E5.
+
+Run once on physical Apple Silicon macOS with Metal and once on physical Windows x64 with Direct3D 12. Test only this computer. Read docs/e4/VERIFY.md, WIDGET-DECISION.md, docs/engine/09-editor.md and A09–A12 in 14-quality.md. Verify E4-18. Leave implementation, baselines, tolerances and earlier reports unchanged.
+
+1. Match the final source, local changes, locks, input assets and fixture versions across hosts. Record hardware, OS, SDK, process architecture, actual driver, power mode, input devices and display scaling. Run the clean Release and display-free suites. Confirm the selected adapter, correct backend and clean shutdown.
+2. On the integrated desktop repeat native composition, clipboard, keyboard navigation, docking, render state and focus checks. Use a Mac trackpad or scaled Windows mouse as appropriate. Record logical and physical positions before and after a DPI change. Recover a damaged layout and missing monitor. Observe a new user creating, importing, assigning, duplicating, aligning, saving, playing, stopping and reopening with inline hints. Report time against the ten-minute aim and any assistance or missing observations.
+3. Run A09 with the two chair overrides and stable sockets, A10 with invalid multi-edit, cycle and one-undo drag, A11 with a real child interruption between replacements and A12 with a delayed GPU readback across resize and reselection. Retain numeric assertions, original and recovered digests, event order, lossless captures and visible outcomes. Measure selection p95 and check for lost input or partial edits during the E4-18 workload.
+4. Save a clean transferable project from the successful editing workflow. Preserve the actual edited source, two distinct overrides, reparented chair and named support. Run Play and Headless at the prescribed markers. Record the archive digest, per-file inventory and independent expected results for E4-20. Keep the original archive unchanged in ignored storage.
+
+List every failure and unrun native check. A hosted build, the E4-08 trial and a same-host reopen cannot replace final desktop evidence. Keep proposed performance and usability targets distinct from required correctness checks. Do not upload the project.
+
+Write only this host’s tracked report in docs/e4/evidence/osx-arm64.md or win-x64.md, update E4-19-Mac or E4-19-Win and append a dated entry to docs/e4/STATUS.md. Include commands, results, artifact inventory, gaps and next action. Preserve the other host’s record.

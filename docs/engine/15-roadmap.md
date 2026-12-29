@@ -40,6 +40,8 @@ Each session covers a work package and may take several days. Sessions 6–10 pr
 
 The [E3 ECS and scenes prompts](../E3-prompts.html) use a synthetic day to check who gets the last seat across worker counts and after a reload. Measure the owned store and Arch on each host in E3-14, document the choice in E3-15 and verify the selected store on both desktops before the E3-17 audit.
 
+The [E4 visual editor prompts](../E4-prompts.html) start with documents, undo and crash recovery. Test docking, text input and display scaling on both hosts in E4-08 before selecting the widget adapter in E4-09. Run A09–A12 in the finished editor on both desktops in E4-19. Reopen the saved chair project on the other OS in E4-20 and compare the evidence in E4-21.
+
 ## Ownership budget
 
 The owner accepts roughly 6–12 months of **additional** effort for reusable technology. Separate shared work, game work and engine-only work in the time log. A game needs terrain and routing in either case. Count reusable editor infrastructure, custom graphics maintenance and multi-project support separately. Review the cost of the same feature with a conventional host before labeling its whole duration as overhead.

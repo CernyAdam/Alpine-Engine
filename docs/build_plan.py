@@ -13,6 +13,7 @@ DECKS = {
     "E1-prompts.html": "E1 · Foundation",
     "E2-prompts.html": "E2 · Graphics",
     "E3-prompts.html": "E3 · ECS and scenes",
+    "E4-prompts.html": "E4 · Visual editor",
 }
 MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 

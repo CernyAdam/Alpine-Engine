@@ -1,0 +1,14 @@
+# E4-18 · Automate the editor loop and define the transfer test
+
+Work in the existing Alpine Engine Git root. Execute E4-18 only. Read applicable repository instructions and docs/e4/STATUS.md. Inspect git status and relevant code. Preserve unrelated work. Do not initialize a repository, edit SkiGame, commit, push or begin E5. Verify E4-17 in the checkout. Reuse working code on reruns. If a prerequisite is missing, complete independent checks and report the blocker.
+
+Read tools/Alpine.Verify, prior milestone verification guides, docs/e4/WIDGET-DECISION.md, docs/engine/09-editor.md, 12-play.md and the editor workload and A09–A12 in 14-quality.md. Check E4-01 through E4-17. Preserve earlier verification paths and extend existing tools.
+
+1. Provide a fast display-free Release suite with locked restore, nonempty tests, dependency checks, E1 replay and model tests for A09–A12. Include actual isolated A11 interruption and deterministic A12 ordering. Keep native input, graphics and timing checks explicit and separate. Label simulated results accurately.
+2. Drive the real editor command registry on a disposable project with a fixed layout. Script create, import, assign, duplicate, align, override, rename, reimport, reparent, undo, save, reopen, stage, play and stop. Check state and stable IDs alongside captures. Provide deterministic hooks for delayed GPU delivery and the exact Save All fault. Bound child lifetimes and isolate output by run.
+3. Define a portable archive of saved source, manifest, SDK and tool locks, sidecars and required original assets. Exclude caches, local trust, personal settings, executable outputs, recovery data and saves. Produce a sorted relative file inventory with digests and a separate expected-results record of IDs, patches, socket mappings, poses, fixed markers and simulation results. Validate paths and contents before extraction into a fresh directory.
+4. Write docs/e4/VERIFY.md with macOS and PowerShell commands for fast, native and cross-OS runs. Specify actual OS input and display changes, A09–A12 assertions, tolerances, fixed cameras and the new-user walkthrough. Define the 10,000-object workload, 100-object undo and concurrent import. Measure selection input to visible response with warm-up, sample count and nearest-rank p95. Report the proposed 100 ms target separately from correctness.
+
+Run available suites from a path with spaces. Require nonzero failures for zero tests, a swapped override, partial multi-edit, mixed recovery pair, accepted stale pick and missing or altered transfer file. Emit machine-readable results with source and input digests, settings, counts, failures, skips and relative artifacts. Document unrun cases. Do not dispatch workflows or upload artifacts.
+
+Run the baseline in docs/e4/STATUS.md, update the E4-18 row and append a dated entry with changed files, commands, results, open checks and the next action.
