@@ -12,11 +12,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Compile the managed window loop against a fake without referencing Desktop or SDL. -->
+    <!-- Compile the managed desktop sources against fakes without referencing Desktop or SDL. -->
     <Compile Include="../../src/Alpine.Desktop/DesktopWindowHost.cs" Link="DesktopWindowHost.cs" />
+    <Compile Include="../../src/Alpine.Desktop/DesktopGpuProbe.cs" Link="DesktopGpuProbe.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopInputState.cs" Link="DesktopInputState.cs" />
     <Compile Include="../../src/Alpine.Desktop/WindowPointerTransform.cs" Link="WindowPointerTransform.cs" />
     <Compile Include="../../src/Alpine.Platform.Sdl/IDesktopWindowPlatform.cs" Link="IDesktopWindowPlatform.cs" />
+    <Compile Include="../../src/Alpine.Platform.Sdl/IDesktopGpuPlatform.cs" Link="IDesktopGpuPlatform.cs" />
     <None Include="../../docs/e1/examples/gate-reference.json" Link="gate-reference.json"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

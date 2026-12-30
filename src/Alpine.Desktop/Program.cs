@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Alpine.Desktop;
 using Alpine.Platform.Sdl;
 using Alpine.Runtime;
 
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
-    "--diagnostics [--simulate-sdl-load-failure] | --help]";
+    "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
 {
@@ -16,13 +17,14 @@ if (args is ["--help"])
 if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"])
     return RunDiagnostics(args.Length == 2);
 
+var gpuProbe = args is ["--gpu-probe"];
 var inputDiagnostics = args is ["--input-diagnostics", ..];
 if (inputDiagnostics)
     args = args[1..];
 
 int? smokeMilliseconds = null;
 var cycles = 1;
-if (args.Length != 0)
+if (!gpuProbe && args.Length != 0)
 {
     if (args is ["--smoke-ms", var duration, ..] &&
         int.TryParse(duration, NumberStyles.None, CultureInfo.InvariantCulture, out var milliseconds) &&
@@ -45,8 +47,29 @@ Console.CancelKeyPress += Cancel;
 try
 {
     var sleepClock = new DesktopSleepClock();
-    var windowHost = new DesktopWindowHost(new SdlDesktopWindow(), Console.Error, TimeProvider.System,
+    var platform = new SdlDesktopWindow();
+    var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
+    if (gpuProbe)
+    {
+        var target = RuntimeInformation.RuntimeIdentifier;
+        if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
+        {
+            Console.Error.WriteLine(JsonSerializer.Serialize(new
+            {
+                severity = "error",
+                subsystem = "graphics",
+                @event = "gpuProbe",
+                target,
+                error = "unsupportedTarget",
+                remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
+            }));
+            return 1;
+        }
+
+        return windowHost.RunGpuProbe(new DesktopGpuProbe(platform, target, request), cancellation.Token).ExitCode;
+    }
+
     var report = windowHost.Run(smokeMilliseconds, cycles, cancellation.Token, inputDiagnostics);
     if (smokeMilliseconds.HasValue)
         Console.WriteLine(JsonSerializer.Serialize(report, DesktopWindowHost.JsonOptions));

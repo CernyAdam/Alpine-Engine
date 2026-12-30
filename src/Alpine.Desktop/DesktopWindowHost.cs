@@ -21,7 +21,14 @@ internal sealed class DesktopWindowHost(
     };
 
     public WindowRunReport Run(int? smokeMilliseconds, int requestedCycles, CancellationToken cancellation,
-        bool inputDiagnostics = false, Action<DesktopAction>? consumeAction = null)
+        bool inputDiagnostics = false, Action<DesktopAction>? consumeAction = null) =>
+        Run(smokeMilliseconds, requestedCycles, cancellation, inputDiagnostics, consumeAction, gpuProbe: null);
+
+    public WindowRunReport RunGpuProbe(DesktopGpuProbe probe, CancellationToken cancellation) =>
+        Run(null, 1, cancellation, inputDiagnostics: false, consumeAction: null, gpuProbe: probe);
+
+    private WindowRunReport Run(int? smokeMilliseconds, int requestedCycles, CancellationToken cancellation,
+        bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopGpuProbe? gpuProbe)
     {
         var started = timeProvider.GetTimestamp();
         var opened = 0;
@@ -32,7 +39,8 @@ internal sealed class DesktopWindowHost(
         var reason = WindowExitReason.Cancelled;
         var runtimeSink = new JsonLinesDiagnosticSink(diagnosticOutput);
 
-        for (var cycle = 1; cycle <= requestedCycles && !cancellation.IsCancellationRequested; cycle++)
+        for (var cycle = 1; cycle <= requestedCycles &&
+            (gpuProbe is not null || !cancellation.IsCancellationRequested); cycle++)
         {
             var diagnostics = new RuntimeDiagnostics(RuntimeHostKind.Desktop, sink: runtimeSink);
             var video = new Stage(
@@ -58,21 +66,39 @@ internal sealed class DesktopWindowHost(
                     platform.DestroyWindow();
                     closed++;
                 }));
+            IRuntimeService[] services = gpuProbe is null ? [video, window] :
+            [
+                video, window,
+                new Stage(() => RunStage("createGpuDevice", gpuProbe.CreateDevice),
+                    () => RunStage("destroyGpuDevice", gpuProbe.DestroyDevice)),
+                new Stage(() => RunStage("claimGpuWindow", () => gpuProbe.ClaimWindow(cancellation)),
+                    () => RunStage("releaseGpuWindow", gpuProbe.ReleaseWindow))
+            ];
             using var host = new RuntimeHost(diagnostics,
-                new FixedStepClock(ticksPerSecond: 60, maxTicksPerFrame: 8, simulationTime ?? timeProvider), video, window);
+                new FixedStepClock(ticksPerSecond: 60, maxTicksPerFrame: 8, simulationTime ?? timeProvider), services);
 
             reason = WindowExitReason.Cancelled;
             if (host.Start(cancellation))
             {
+                var stage = gpuProbe is null ? "pumpWindow" : "inspectSwapchain";
                 try
                 {
                     var initial = Observe(null);
-                    reason = Pump(host, initial, smokeMilliseconds, cancellation, Observe,
-                        diagnostics.OperationId, cycle, inputDiagnostics, consumeAction);
+                    if (gpuProbe is null)
+                    {
+                        reason = Pump(host, initial, smokeMilliseconds, cancellation, Observe,
+                            diagnostics.OperationId, cycle, inputDiagnostics, consumeAction);
+                    }
+                    else
+                    {
+                        if (!cancellation.IsCancellationRequested)
+                            gpuProbe.InspectSwapchain();
+                        reason = cancellation.IsCancellationRequested ? WindowExitReason.Cancelled : WindowExitReason.ProbeCompleted;
+                    }
                 }
                 catch (Exception exception)
                 {
-                    RecordFailure("pumpWindow", exception);
+                    RecordFailure(stage, exception);
                     reason = WindowExitReason.Failed;
                 }
             }
@@ -80,6 +106,45 @@ internal sealed class DesktopWindowHost(
             host.Stop();
             if (host.ExitCode != 0)
                 reason = WindowExitReason.Failed;
+
+            if (gpuProbe is not null)
+            {
+                const string unavailable = "unavailable";
+                WriteDiagnostic(new
+                {
+                    severity = reason == WindowExitReason.Failed ? "error" : "information",
+                    subsystem = "graphics",
+                    @event = "gpuProbe",
+                    build = Build,
+                    operationId = diagnostics.OperationId,
+                    host = "desktop",
+                    utc = DateTimeOffset.UtcNow,
+                    gpuProbe.Target,
+                    reason,
+                    requestedDriver = gpuProbe.Request.Driver,
+                    actualDriver = gpuProbe.DeviceInfo?.Driver ?? unavailable,
+                    adapter = string.IsNullOrWhiteSpace(gpuProbe.DeviceInfo?.Adapter) ? unavailable : gpuProbe.DeviceInfo.Adapter,
+                    requestedShaderFormats = gpuProbe.Request.ShaderFormats,
+                    supportedShaderFormats = gpuProbe.DeviceInfo?.ShaderFormats ?? unavailable,
+                    gpuProbe.DeviceCreated,
+                    gpuProbe.WindowClaimed,
+                    limits = unavailable,
+                    sdlDebugModeRequested = gpuProbe.Request.DebugMode,
+                    sdlDebugMode = gpuProbe.DeviceCreated ? gpuProbe.Request.DebugMode ? "enabled" : "disabled" : unavailable,
+                    nativeValidation = unavailable,
+                    pixelSize = lastWindow is { } state ? new { width = state.DrawableWidth, height = state.DrawableHeight } : null,
+                    pixelSizeAvailable = lastWindow.HasValue,
+                    swapchainFormat = gpuProbe.Swapchain?.Format ?? unavailable,
+                    swapchainColorTargetSupported = gpuProbe.Swapchain?.ColorTargetSupported,
+                    outstandingOwnedHandles = new
+                    {
+                        windows = opened - closed,
+                        videoSubsystemReferences = videoReferences,
+                        gpuDevices = gpuProbe.OwnsDevice ? 1 : 0,
+                        gpuWindowClaims = gpuProbe.OwnsClaim ? 1 : 0
+                    }
+                });
+            }
 
             WriteDiagnostic(new
             {
@@ -363,7 +428,7 @@ internal sealed class DesktopWindowHost(
     }
 }
 
-internal enum WindowExitReason { TimedOut, WindowClosed, QuitRequested, Cancelled, Failed }
+internal enum WindowExitReason { TimedOut, WindowClosed, QuitRequested, Cancelled, Failed, ProbeCompleted }
 
 internal sealed record OwnedWindowHandles(int Windows, int VideoSubsystemReferences);
 

@@ -55,6 +55,106 @@ public sealed class DesktopWindowHostTests
 
     [TestMethod]
     [Timeout(5000)]
+    [DataRow("osx-arm64", "metal", GpuShaderFormats.Msl | GpuShaderFormats.MetalLib)]
+    [DataRow("win-x64", "direct3d12", GpuShaderFormats.Dxil)]
+    public void GpuProbeUsesTargetDeviceAndReleasesClaimBeforeDeviceAndWindow(
+        string target, string driver, GpuShaderFormats formats)
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time) { GpuDriver = driver };
+        var request = DesktopGpuProbe.RequestForTarget(target)!;
+        var probe = new DesktopGpuProbe(platform, target, request);
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).RunGpuProbe(probe, default);
+        probe.ReleaseWindow();
+        probe.DestroyDevice();
+
+        Assert.AreEqual(new GpuDeviceRequest(driver, formats, DebugMode: true), platform.GpuRequest);
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual(WindowExitReason.ProbeCompleted, result.ExitReason);
+        CollectionAssert.AreEqual("initialize,driver,create,createGpu,readGpu,claimGpu,observe,swapchain,releaseGpu,destroyGpu,destroy,quit"
+            .Split(','), platform.Calls);
+        var summary = ReadEvents(log, "gpuProbe").Single();
+        Assert.AreEqual(driver, summary.GetProperty("actualDriver").GetString());
+        Assert.AreEqual("unavailable", summary.GetProperty("adapter").GetString());
+        Assert.AreEqual("enabled", summary.GetProperty("sdlDebugMode").GetString());
+        Assert.AreEqual("B8G8R8A8Unorm", summary.GetProperty("swapchainFormat").GetString());
+        Assert.AreEqual(1920, summary.GetProperty("pixelSize").GetProperty("width").GetInt32());
+        AssertNoGpuProbeOwnership(summary);
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    [DataRow("createGpu", "metal", true, "createGpu", "createGpu,destroy,quit")]
+    [DataRow(null, "vulkan", true, "SDL_GetGPUDeviceDriver", "createGpu,readGpu,destroyGpu,destroy,quit")]
+    [DataRow("claimGpu", "metal", true, "claimGpu", "createGpu,readGpu,claimGpu,destroyGpu,destroy,quit")]
+    [DataRow(null, "metal", false, "SDL_GetGPUSwapchainTextureFormat",
+        "createGpu,readGpu,claimGpu,observe,swapchain,releaseGpu,destroyGpu,destroy,quit")]
+    public void GpuProbeFailureOnlyReleasesAcquiredResources(string? failingCall, string actualDriver,
+        bool usableFormat, string operation, string callsAfterWindow)
+    {
+        var time = new WindowTime();
+        var platform = new FakePlatform(time)
+        {
+            FailingCall = failingCall,
+            GpuDriver = actualDriver,
+            ColorTargetSupported = usableFormat
+        };
+        var probe = new DesktopGpuProbe(platform, "osx-arm64", DesktopGpuProbe.RequestForTarget("osx-arm64")!);
+        using var log = new StringWriter();
+        var result = new DesktopWindowHost(platform, log, time).RunGpuProbe(probe, default);
+        probe.ReleaseWindow();
+        probe.DestroyDevice();
+
+        Assert.AreEqual(1, result.ExitCode);
+        CollectionAssert.AreEqual(("initialize,driver,create," + callsAfterWindow).Split(','), platform.Calls);
+        var failure = ReadEvents(log, "windowPlatformFailed").Single();
+        Assert.AreEqual(operation, failure.GetProperty("operation").GetString());
+        var summary = ReadEvents(log, "gpuProbe").Single();
+        Assert.AreEqual(failingCall == "createGpu" ? "unavailable" : actualDriver,
+            summary.GetProperty("actualDriver").GetString());
+        AssertNoGpuProbeOwnership(summary);
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
+    [DataRow("createGpu", "createGpu,destroyGpu,destroy,quit")]
+    [DataRow("readGpu", "createGpu,readGpu,destroyGpu,destroy,quit")]
+    [DataRow("claimGpu", "createGpu,readGpu,claimGpu,releaseGpu,destroyGpu,destroy,quit")]
+    [DataRow("swapchain", "createGpu,readGpu,claimGpu,observe,swapchain,releaseGpu,destroyGpu,destroy,quit")]
+    public void GpuProbeCancellationUnwindsOnTheWindowThread(string cancelOn, string callsAfterWindow)
+    {
+        var time = new WindowTime();
+        using var cancellation = new CancellationTokenSource();
+        var platform = new FakePlatform(time);
+        platform.OnCall = call =>
+        {
+            if (call == cancelOn)
+                cancellation.Cancel();
+        };
+        var probe = new DesktopGpuProbe(platform, "osx-arm64", DesktopGpuProbe.RequestForTarget("osx-arm64")!);
+        using var log = new StringWriter();
+
+        var result = new DesktopWindowHost(platform, log, time).RunGpuProbe(probe, cancellation.Token);
+
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual(WindowExitReason.Cancelled, result.ExitReason);
+        CollectionAssert.AreEqual(("initialize,driver,create," + callsAfterWindow).Split(','), platform.Calls);
+        AssertNoGpuProbeOwnership(ReadEvents(log, "gpuProbe").Single());
+    }
+
+    private static void AssertNoGpuProbeOwnership(JsonElement summary)
+    {
+        var outstanding = summary.GetProperty("outstandingOwnedHandles");
+        Assert.AreEqual(0, outstanding.GetProperty("windows").GetInt32());
+        Assert.AreEqual(0, outstanding.GetProperty("videoSubsystemReferences").GetInt32());
+        Assert.AreEqual(0, outstanding.GetProperty("gpuDevices").GetInt32());
+        Assert.AreEqual(0, outstanding.GetProperty("gpuWindowClaims").GetInt32());
+    }
+
+    [TestMethod]
+    [Timeout(5000)]
     [DataRow(WindowEvent.CloseRequested, "WindowClosed")]
     [DataRow(WindowEvent.Quit, "QuitRequested")]
     public void InteractiveWindowObservesChangesAndQuitsWithOrderedCleanup(WindowEvent quit, string reason)
@@ -394,16 +494,21 @@ public sealed class DesktopWindowHostTests
         public override long GetTimestamp() => Milliseconds;
     }
 
-    private sealed class FakePlatform(WindowTime time) : IDesktopWindowPlatform
+    private sealed class FakePlatform(WindowTime time) : IDesktopWindowPlatform, IDesktopGpuPlatform
     {
         private readonly int ownerThread = Environment.CurrentManagedThreadId;
         private bool video;
         private bool window;
+        private bool gpuDevice;
+        private bool gpuClaim;
         public string? FailingCall { get; init; }
         public bool FailQuit { get; init; }
         public int CallBudget { get; init; } = 80;
         public Action<string>? OnCall { get; set; }
         public string? Title { get; private set; }
+        public string GpuDriver { get; init; } = "metal";
+        public bool ColorTargetSupported { get; init; } = true;
+        public GpuDeviceRequest? GpuRequest { get; private set; }
         public List<string> Calls { get; } = [];
         public List<int> Waits { get; } = [];
         public Queue<(DesktopEvent? Event, WindowState State, int? Milliseconds)> Events { get; } = new();
@@ -448,6 +553,7 @@ public sealed class DesktopWindowHostTests
         {
             Assert.IsTrue(video);
             Assert.IsTrue(window);
+            Assert.IsFalse(gpuDevice);
             Record("destroy");
             window = false;
         }
@@ -457,6 +563,54 @@ public sealed class DesktopWindowHostTests
             Assert.IsTrue(window);
             Record("observe");
             return State;
+        }
+
+        public void CreateGpuDevice(GpuDeviceRequest request)
+        {
+            Assert.IsTrue(window);
+            Assert.IsFalse(gpuDevice);
+            Record("createGpu");
+            GpuRequest = request;
+            gpuDevice = true;
+        }
+
+        public GpuDeviceInfo ReadGpuDeviceInfo()
+        {
+            Assert.IsTrue(gpuDevice);
+            Record("readGpu");
+            return new GpuDeviceInfo(GpuDriver, null, "fake shader formats");
+        }
+
+        public void ClaimWindowForGpu()
+        {
+            Assert.IsTrue(gpuDevice);
+            Assert.IsTrue(window);
+            Assert.IsFalse(gpuClaim);
+            Record("claimGpu");
+            gpuClaim = true;
+        }
+
+        public GpuSwapchainInfo ReadGpuSwapchainInfo()
+        {
+            Assert.IsTrue(gpuClaim);
+            Record("swapchain");
+            return new GpuSwapchainInfo(ColorTargetSupported ? "B8G8R8A8Unorm" : "Invalid", ColorTargetSupported);
+        }
+
+        public void ReleaseWindowFromGpu()
+        {
+            Assert.IsTrue(gpuClaim);
+            Assert.IsTrue(window);
+            Record("releaseGpu");
+            gpuClaim = false;
+        }
+
+        public void DestroyGpuDevice()
+        {
+            Assert.IsTrue(gpuDevice);
+            Assert.IsFalse(gpuClaim);
+            Record("destroyGpu");
+            gpuDevice = false;
         }
 
         public void QueueChange(WindowEvent change, WindowState state, int? milliseconds = null) =>

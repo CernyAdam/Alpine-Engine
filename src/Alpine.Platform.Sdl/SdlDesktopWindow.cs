@@ -3,7 +3,7 @@ using SDL3;
 
 namespace Alpine.Platform.Sdl;
 
-public sealed class SdlDesktopWindow : IDesktopWindowPlatform
+public sealed partial class SdlDesktopWindow : IDesktopWindowPlatform
 {
     private readonly int ownerThread = Environment.CurrentManagedThreadId;
     private nint window;
@@ -230,10 +230,10 @@ public sealed class SdlDesktopWindow : IDesktopWindowPlatform
             throw new InvalidOperationException("SDL video and windows belong to the desktop main thread.");
     }
 
-    private static WindowPlatformException Failure(string operation)
+    private static WindowPlatformException Failure(string operation, string? remediation = null)
     {
         var message = SDL.GetError();
-        return new WindowPlatformException(operation,
-            string.IsNullOrEmpty(message) ? "SDL supplied no error detail." : message);
+        var detail = string.IsNullOrEmpty(message) ? "SDL supplied no error detail." : message;
+        return new WindowPlatformException(operation, remediation is null ? detail : $"{detail} {remediation}");
     }
 }
