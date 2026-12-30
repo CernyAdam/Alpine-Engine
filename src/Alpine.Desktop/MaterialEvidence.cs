@@ -74,7 +74,14 @@ internal static class MaterialEvidence
         // Independent double precision reference in linear RGB. Inputs are the authored swatches
         // and analytic geometry, never read from the upload data, draw structs or shader output.
         var sun = Unit((view == MaterialView.SunRight ? 3 : -3, 2, 4));
-        var halfway = Unit((sun.X, sun.Y, sun.Z + 1));
+        return LitReference(normal, color, metal, rough, ao, emission, sun, (0, 0, 1));
+    }
+
+    internal static int[] LitReference((double X, double Y, double Z) normal, double[] color,
+        double metal, double rough, double ao, double[]? emission,
+        (double X, double Y, double Z) sun, (double X, double Y, double Z) view)
+    {
+        var halfway = Unit((sun.X + view.X, sun.Y + view.Y, sun.Z + view.Z));
         var irradiance = 0.82 * Math.Max(0, Dot(normal, sun));
         var highlight = Math.Pow(Math.Max(0, Dot(normal, halfway)), 96 - 92 * rough);
         double[] ambient = [0.13, 0.16, 0.2];
@@ -98,7 +105,7 @@ internal static class MaterialEvidence
     private static double Dot((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
         a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
-    private static double Decode(int byteValue)
+    internal static double Decode(int byteValue)
     {
         var code = byteValue / 255.0;
         return code <= 0.04045 ? code / 12.92 : Math.Pow((code + 0.055) / 1.055, 2.4);

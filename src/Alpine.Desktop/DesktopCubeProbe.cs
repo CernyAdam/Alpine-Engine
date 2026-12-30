@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Alpine.Platform.Sdl;
@@ -290,6 +292,10 @@ internal sealed record CubeCaptureEvidence(CubeCase Phase, TriangleFrameId Frame
 internal sealed record CubeReport(Guid OperationId, bool Passed, string? Failure, string Target, GpuDeviceInfo? Device,
     GpuSwapchainInfo? Swapchain, bool DebugMode, string NativeValidation, string? ShaderKey, string? ManifestSha256, string ColorFormat,
     string DepthFormat, long Presented, long RestoredPresentations, long AttachmentGenerations,
-    FrameResourceCounts[] Resources, FrameResourceLabel[] OutstandingOwnedResources, CubeCaptureEvidence[] Captures);
+    FrameResourceCounts[] Resources, FrameResourceLabel[] OutstandingOwnedResources, CubeCaptureEvidence[] Captures)
+{
+    public string VertexSha256 => Convert.ToHexStringLower(SHA256.HashData(MemoryMarshal.AsBytes(CubeFixture.Vertices.AsSpan())));
+    public string IndexSha256 => Convert.ToHexStringLower(SHA256.HashData(MemoryMarshal.AsBytes(CubeFixture.Indices.AsSpan())));
+}
 internal readonly record struct CubeVector(float X, float Y, float Z);
 internal sealed record CubePick(string Viewport, long Revision, InputPoint Logical, CubeVector Origin, CubeVector Direction);

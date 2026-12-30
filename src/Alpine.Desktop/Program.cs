@@ -10,6 +10,7 @@ const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <
     "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
     "--triangle-reload <fixture-directory> | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
     "--material-probe [--shader-dir <target-directory>] [--exercise <flipped-texture|wrong-gamma|close-during-upload>] | " +
+    "(--chair | --chair-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] [--exercise wrong-anchor] | " +
     "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -26,8 +27,32 @@ var reload = args is ["--triangle-reload", var fixture] && !string.IsNullOrWhite
 var triangle = args is ["--triangle", ..] || reload is not null;
 var cubeProbe = args is ["--cube-probe", ..];
 var cube = cubeProbe || args is ["--cube", ..];
+var chairProbe = args is ["--chair-probe", ..];
+var chair = chairProbe || args is ["--chair", ..];
 var material = args is ["--material-probe", ..];
 string? shaderDirectory = null;
+string? bundle = null;
+var wrongAnchor = false;
+if (chair)
+{
+    for (var i = 1; i < args.Length; i += 2)
+    {
+        if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+            return InvalidChairOptions();
+        switch (args[i])
+        {
+            case "--chair-bundle" when bundle is null: bundle = args[i + 1]; break;
+            case "--shader-dir" when shaderDirectory is null: shaderDirectory = args[i + 1]; break;
+            case "--exercise" when chairProbe && !wrongAnchor && args[i + 1] == "wrong-anchor": wrongAnchor = true; break;
+            default: return InvalidChairOptions();
+        }
+    }
+}
+int InvalidChairOptions()
+{
+    Console.Error.WriteLine(Usage);
+    return 1;
+}
 var exercise = TriangleExercise.None;
 if (triangle && reload is null && !ReadTriangleOptions(args.AsSpan(1), out shaderDirectory, out exercise))
 {
@@ -57,7 +82,7 @@ int? smokeMilliseconds = null;
 int? frameLimit = null;
 var render = false;
 var cycles = 1;
-if (!gpuProbe && !triangle && !cube && !material && args.Length != 0)
+if (!gpuProbe && !triangle && !cube && !material && !chair && args.Length != 0)
 {
     if (args is ["--render"])
     {
@@ -94,7 +119,7 @@ try
     var platform = new SdlDesktopWindow();
     var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
-    if (gpuProbe || render || triangle || cube || material)
+    if (gpuProbe || render || triangle || cube || material || chair)
     {
         var target = RuntimeInformation.RuntimeIdentifier;
         if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
@@ -103,7 +128,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
+                @event = chair ? "chairSummary" : material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -112,6 +137,14 @@ try
         }
 
         var device = new DesktopGpuProbe(platform, target, request);
+        if (chair)
+        {
+            var probe = new ChairProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
+                bundle ?? ChairAsset.DefaultPath, chairProbe, wrongAnchor, Path.Combine("artifacts", "e2-09"));
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System, chairProbe ? MaterialSession.FrameLimit : null,
+                material: probe);
+            return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
+        }
         if (material)
         {
             var probe = new DesktopMaterialProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),

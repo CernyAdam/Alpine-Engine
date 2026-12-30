@@ -235,8 +235,8 @@ internal sealed class DesktopWindowHost(
                     {
                         severity = report.Passed ? "information" : "error",
                         subsystem = "graphics",
-                        @event = "materialSummary",
-                        report
+                        @event = material.SummaryEvent,
+                        report = (object)report
                     });
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -501,6 +501,8 @@ internal sealed class DesktopWindowHost(
 
                 if (renderer is not null)
                 {
+                    if (renderer.Material is { } materialSession)
+                        materialSession.SimulationTick = host.CompletedTicks;
                     renderer.Render(transform.Surface, suspended, readSurface, refreshFormat!, cancellation, finishFailed);
                     if (cancellation.IsCancellationRequested)
                         break;

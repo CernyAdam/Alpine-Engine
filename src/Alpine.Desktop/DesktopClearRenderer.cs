@@ -6,7 +6,7 @@ namespace Alpine.Desktop;
 internal sealed class DesktopClearRenderer(
     IDesktopFramePlatform platform, TimeProvider time, int? frameLimit,
     Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null, DesktopTriangleProbe? triangle = null,
-    DesktopCubeProbe? cube = null, DesktopMaterialProbe? material = null)
+    DesktopCubeProbe? cube = null, MaterialSession? material = null)
 {
     private const int FramesInFlight = 3;
     private static long nextDeviceGeneration;
@@ -24,7 +24,7 @@ internal sealed class DesktopClearRenderer(
 
     public DesktopTriangleProbe? Triangle => triangle;
     public DesktopCubeProbe? Cube => cube;
-    public DesktopMaterialProbe? Material => material;
+    public MaterialSession? Material => material;
     public int? FrameLimit => frameLimit;
     public long Attempts { get; private set; }
     public long Presented { get; private set; }

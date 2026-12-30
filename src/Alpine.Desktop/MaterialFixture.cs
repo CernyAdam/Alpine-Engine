@@ -165,12 +165,14 @@ internal static class MaterialFixture
 
     public static Matrix4x4 SphereWorld => Matrix4x4.CreateScale(94) * Matrix4x4.CreateTranslation(356, -130, 0);
 
-    public static GpuMaterialTransform Transform(Matrix4x4 world)
+    public static GpuMaterialTransform Transform(Matrix4x4 world) => Transform(world, ViewProjection);
+
+    public static GpuMaterialTransform Transform(Matrix4x4 world, Matrix4x4 viewProjection)
     {
         if (!Matrix4x4.Invert(world, out var inverse))
             throw new ArgumentException("The material transform must be invertible.", nameof(world));
         var n = Matrix4x4.Transpose(inverse);
-        var c = CubeFixture.UploadMatrix(world * ViewProjection, Vector3.One);
+        var c = CubeFixture.UploadMatrix(world * viewProjection, Vector3.One);
         return new(c.Column0, c.Column1, c.Column2, c.Column3,
             new(n.M11, n.M12, n.M13, 0), new(n.M21, n.M22, n.M23, 0), new(n.M31, n.M32, n.M33, 0),
             new(world.M11, world.M12, world.M13, world.GetDeterminant() < 0 ? -1 : 1),
