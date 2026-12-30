@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SDL3;
 
@@ -5,7 +6,7 @@ namespace Alpine.Platform.Sdl;
 
 public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
 {
-    public nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored)
+    public nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored, bool instanced = false)
     {
         RequireOwnerThread();
         var info = new SDL.GPUGraphicsPipelineCreateInfo
@@ -25,16 +26,22 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
             TargetInfo = new() { DepthStencilFormat = CubeDepthFormat, HasDepthStencilTarget = true }
         };
         ReadOnlySpan<SDL.GPUVertexBufferDescription> streams =
-            [new() { Slot = 0, Pitch = 48, InputRate = SDL.GPUVertexInputRate.Vertex }];
+        [
+            new() { Slot = 0, Pitch = 48, InputRate = SDL.GPUVertexInputRate.Vertex },
+            new() { Slot = 1, Pitch = GpuMaterialInstance.Stride, InputRate = SDL.GPUVertexInputRate.Instance }
+        ];
         ReadOnlySpan<SDL.GPUVertexAttribute> attributes =
         [
             new() { Location = 0, Format = SDL.GPUVertexElementFormat.Float3, Offset = 0 },
             new() { Location = 1, Format = SDL.GPUVertexElementFormat.Float3, Offset = 12 },
             new() { Location = 2, Format = SDL.GPUVertexElementFormat.Float4, Offset = 24 },
-            new() { Location = 3, Format = SDL.GPUVertexElementFormat.Float2, Offset = 40 }
+            new() { Location = 3, Format = SDL.GPUVertexElementFormat.Float2, Offset = 40 },
+            new() { Location = 4, BufferSlot = 1, Format = SDL.GPUVertexElementFormat.Float4, Offset = 0 },
+            new() { Location = 5, BufferSlot = 1, Format = SDL.GPUVertexElementFormat.Float4, Offset = 16 }
         ];
         ReadOnlySpan<SDL.GPUColorTargetDescription> targets = [new() { Format = TriangleFormat }];
-        var handle = SDL.CreateGPUGraphicsPipeline(gpuDevice, in info, streams, attributes, targets);
+        var handle = SDL.CreateGPUGraphicsPipeline(gpuDevice, in info,
+            instanced ? streams : streams[..1], instanced ? attributes : attributes[..4], targets);
         return handle != 0 ? handle : throw Failure("SDL_CreateGPUGraphicsPipeline", "Could not link the material shaders.");
     }
 
@@ -121,10 +128,12 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
         if (acquired is not { HasArea: true } drawable)
             return;
 
+        var started = Stopwatch.GetTimestamp();
         var frame = prepare();
-        if (frame.MeshUpload != 0 || frame.TextureUploads.Length != 0)
-            RecordMaterialUploads(commands, frame);
-        DrawMaterials(commands, frame);
+        var uploadBytes = frame.Instances.Bytes;
+        if (frame.MeshUpload != 0 || frame.TextureUploads.Length != 0 || uploadBytes != 0)
+            uploadBytes = RecordMaterialUploads(commands, frame);
+        var work = DrawMaterials(commands, frame);
         RecordTextureDownload(commands, frame.Color, frame.Target, frame.Download);
 
         var scale = Math.Min((double)drawable.Width / frame.Target.Width, (double)drawable.Height / frame.Target.Height);
@@ -132,13 +141,25 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
         var height = Math.Max(1u, (uint)(scale * frame.Target.Height));
         BlitTexture(commands, frame.Color, frame.Target, swapchain,
             new((drawable.Width - width) / 2, (drawable.Height - height) / 2, width, height), SDL.GPULoadOp.Clear);
+        frame.Recorded?.Invoke(work with
+        {
+            UploadBytes = uploadBytes,
+            RecordCpuMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+        });
     }
 
-    private static void RecordMaterialUploads(GpuCommands commands, GpuMaterialFrame frame)
+    private static uint RecordMaterialUploads(GpuCommands commands, GpuMaterialFrame frame)
     {
         var copy = SDL.BeginGPUCopyPass(commands.Handle);
         if (copy == 0)
             throw Failure("SDL_BeginGPUCopyPass", "Could not record material uploads.");
+        var bytes = frame.Instances.Bytes;
+        if (bytes != 0)
+        {
+            var source = new SDL.GPUTransferBufferLocation { TransferBuffer = frame.Instances.Staging };
+            var destination = new SDL.GPUBufferRegion { Buffer = frame.Instances.Buffer, Size = bytes };
+            SDL.UploadToGPUBuffer(copy, in source, in destination, false);
+        }
         if (frame.MeshUpload != 0)
         {
             var vertexSource = new SDL.GPUTransferBufferLocation { TransferBuffer = frame.MeshUpload };
@@ -147,9 +168,11 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
             var indices = new SDL.GPUBufferRegion { Buffer = frame.Indices, Size = frame.IndexBytes };
             SDL.UploadToGPUBuffer(copy, in vertexSource, in vertices, false);
             SDL.UploadToGPUBuffer(copy, in indexSource, in indices, false);
+            bytes += frame.VertexBytes + frame.IndexBytes;
         }
         foreach (var upload in frame.TextureUploads)
         {
+            bytes += (uint)upload.Data.ByteCount;
             foreach (var mip in upload.Data.Copies)
             {
                 var source = new SDL.GPUTextureTransferInfo
@@ -166,9 +189,10 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
             }
         }
         SDL.EndGPUCopyPass(copy);
+        return bytes;
     }
 
-    private static void DrawMaterials(GpuCommands commands, GpuMaterialFrame frame)
+    private static GpuMaterialWork DrawMaterials(GpuCommands commands, GpuMaterialFrame frame)
     {
         ReadOnlySpan<SDL.GPUColorTargetInfo> colors = [new()
         {
@@ -186,6 +210,8 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
         var viewport = new SDL.GPUViewport { W = frame.Target.Width, H = frame.Target.Height, MaxDepth = 1 };
         SDL.SetGPUViewport(pass, in viewport);
 
+        int draws = 0, instancedDraws = 0, pipelineBinds = 0;
+        long triangles = 0;
         if (frame.Draws.Length > 0)
         {
             ReadOnlySpan<SDL.GPUBufferBinding> vertices = [new() { Buffer = frame.Vertices }];
@@ -195,9 +221,26 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
             var light = Bytes(frame.Light);
             SDL.PushGPUFragmentUniformData(commands.Handle, 0, light, (uint)light.Length);
             Span<SDL.GPUTextureSamplerBinding> bindings = stackalloc SDL.GPUTextureSamplerBinding[5];
+            Span<SDL.GPUBufferBinding> instanceBinding = stackalloc SDL.GPUBufferBinding[1];
+            nint pipeline = 0;
+            uint? instanceOffset = null;
             foreach (var draw in frame.Draws)
             {
-                SDL.BindGPUGraphicsPipeline(pass, draw.Pipeline);
+                if (pipeline != draw.Pipeline)
+                {
+                    SDL.BindGPUGraphicsPipeline(pass, draw.Pipeline);
+                    pipeline = draw.Pipeline;
+                    pipelineBinds++;
+                }
+
+                var count = Math.Max(1u, draw.InstanceCount);
+                if (draw.InstanceCount != 0 && instanceOffset != draw.InstanceOffset)
+                {
+                    // Rebase the vertex stream explicitly and keep first_instance zero on both backends.
+                    instanceBinding[0] = new() { Buffer = frame.Instances.Buffer, Offset = draw.InstanceOffset };
+                    SDL.BindGPUVertexBuffers(pass, 1, instanceBinding, 1);
+                    instanceOffset = draw.InstanceOffset;
+                }
                 var transform = Bytes(draw.Transform);
                 var material = Bytes(draw.Constants);
                 SDL.PushGPUVertexUniformData(commands.Handle, 0, transform, (uint)transform.Length);
@@ -205,11 +248,16 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
                 for (var slot = 0; slot < bindings.Length; slot++)
                     bindings[slot] = new() { Texture = draw.Bindings[slot].Texture, Sampler = draw.Bindings[slot].Sampler };
                 SDL.BindGPUFragmentSamplers(pass, 0, bindings, (uint)bindings.Length);
-                SDL.DrawGPUIndexedPrimitives(pass, draw.IndexCount, 1, draw.FirstIndex, 0, 0);
+                SDL.DrawGPUIndexedPrimitives(pass, draw.IndexCount, count, draw.FirstIndex, 0, 0);
+                draws++;
+                if (draw.InstanceCount != 0)
+                    instancedDraws++;
+                triangles += (long)(draw.IndexCount / 3) * count;
             }
         }
 
         SDL.EndGPURenderPass(pass);
+        return new(draws, instancedDraws, triangles, pipelineBinds, 0, 0);
     }
 
     private static ReadOnlySpan<byte> Bytes<T>(in T value) where T : unmanaged =>

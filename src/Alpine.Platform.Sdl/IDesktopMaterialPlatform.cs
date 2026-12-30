@@ -4,7 +4,7 @@ namespace Alpine.Platform.Sdl;
 
 public interface IDesktopMaterialPlatform : IDesktopTrianglePlatform
 {
-    nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored);
+    nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored, bool instanced = false);
     nint CreateCubeDepth(GpuTriangleTarget target);
     nint CreateCubeBuffer(int bytes, bool index);
     void ReleaseCubeBuffer(nint buffer);
@@ -91,8 +91,21 @@ public readonly record struct GpuMaterialLight(Vector4 Sun, Vector4 Ambient, Vec
 public readonly record struct GpuMaterialConstants(Vector4 BaseFactor, Vector4 Surface, Vector4 EmissionCutoff, Vector4 Modes);
 public readonly record struct GpuMaterialBinding(nint Texture, nint Sampler);
 public readonly record struct GpuMaterialTextureUpload(nint Texture, nint Staging, GpuTextureData Data);
+public readonly record struct GpuMaterialInstance(Vector4 TranslationScale, Vector4 Tint)
+{
+    public const int Stride = 32;
+}
+
+public readonly record struct GpuMaterialInstanceUpload(nint Buffer, nint Staging, uint Bytes);
+public readonly record struct GpuMaterialWork(int Draws, int InstancedDraws, long Triangles, int PipelineBinds,
+    uint UploadBytes, double RecordCpuMilliseconds)
+{
+    public int PipelineChanges => Math.Max(0, PipelineBinds - 1);
+}
+
 public readonly record struct GpuMaterialDraw(nint Pipeline, GpuMaterialTransform Transform, GpuMaterialConstants Constants,
-    GpuMaterialBinding[] Bindings, uint FirstIndex, uint IndexCount);
+    GpuMaterialBinding[] Bindings, uint FirstIndex, uint IndexCount, uint InstanceOffset = 0, uint InstanceCount = 0);
 public readonly record struct GpuMaterialFrame(nint Vertices, nint Indices, nint MeshUpload, uint VertexBytes,
     uint IndexBytes, GpuMaterialTextureUpload[] TextureUploads, nint Color, nint Depth, GpuTriangleTarget Target,
-    nint Download, GpuMaterialLight Light, GpuMaterialDraw[] Draws);
+    nint Download, GpuMaterialLight Light, GpuMaterialDraw[] Draws,
+    GpuMaterialInstanceUpload Instances = default, Action<GpuMaterialWork>? Recorded = null);

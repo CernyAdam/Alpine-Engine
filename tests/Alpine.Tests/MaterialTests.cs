@@ -274,7 +274,7 @@ public sealed partial class DesktopWindowHostTests
             return ++cubeResource;
         }
 
-        public nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored) =>
+        public nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored, bool instanced = false) =>
             throw new NotSupportedException();
         public nint CreateMaterialSampler(GpuTextureSampler sampler) => throw new NotSupportedException();
         public void ReleaseMaterialSampler(nint sampler) => throw new NotSupportedException();

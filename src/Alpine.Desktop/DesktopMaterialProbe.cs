@@ -91,17 +91,17 @@ internal sealed class DesktopMaterialProbe(IDesktopMaterialPlatform platform, st
         return report;
     }
 
-    protected override (GpuMaterialLight, Draw[], Action<byte[]>?) Prepare(
+    protected override Pass Prepare(
         DesktopClearRenderer.FrameContext context, TriangleFrameId frame, GpuTriangleTarget target)
     {
         if (replacementRevision is null)
             ExerciseRejectedReplacement(context);
         if (captures.Count == Views.Length)
-            return (MaterialFixture.Light(MaterialView.SunRight), scene, null);
+            return new(MaterialFixture.Light(MaterialView.SunRight), scene);
         var view = Views[captures.Count];
         var capture = new Capture(view, frame);
         captures.Add(capture);
-        return (MaterialFixture.Light(view), scene, pixels => capture.Pixels = pixels);
+        return new(MaterialFixture.Light(view), scene, pixels => capture.Pixels = pixels);
     }
 
     private void ExerciseRejectedReplacement(DesktopClearRenderer.FrameContext context)

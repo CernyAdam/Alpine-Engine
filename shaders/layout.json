@@ -96,6 +96,31 @@
       "samplerPairs": []
     },
     {
+      "id": "material-instance.vert",
+      "source": "material.hlsl",
+      "entry": "MaterialInstanceVS",
+      "stage": "vertex",
+      "bindings": [
+        {
+          "name": "MaterialDraw", "kind": "uniformBuffer", "slot": 0, "count": 1, "access": "read",
+          "size": 160,
+          "members": [
+            {"name": "Clip0", "type": "float4", "offset": 0, "size": 16},
+            {"name": "Clip1", "type": "float4", "offset": 16, "size": 16},
+            {"name": "Clip2", "type": "float4", "offset": 32, "size": 16},
+            {"name": "Clip3", "type": "float4", "offset": 48, "size": 16},
+            {"name": "Normal0", "type": "float4", "offset": 64, "size": 16},
+            {"name": "Normal1", "type": "float4", "offset": 80, "size": 16},
+            {"name": "Normal2", "type": "float4", "offset": 96, "size": 16},
+            {"name": "World0", "type": "float4", "offset": 112, "size": 16},
+            {"name": "World1", "type": "float4", "offset": 128, "size": 16},
+            {"name": "World2", "type": "float4", "offset": 144, "size": 16}
+          ]
+        }
+      ],
+      "samplerPairs": []
+    },
+    {
       "id": "material.frag",
       "source": "material.hlsl",
       "entry": "MaterialPS",

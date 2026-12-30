@@ -340,7 +340,8 @@ internal sealed class DesktopClearRenderer(
         }
         finally
         {
-            WaitMilliseconds += time.GetElapsedTime(start).TotalMilliseconds;
+            context.FenceWaitMilliseconds = time.GetElapsedTime(start).TotalMilliseconds;
+            WaitMilliseconds += context.FenceWaitMilliseconds;
         }
     }
 
@@ -357,7 +358,13 @@ internal sealed class DesktopClearRenderer(
         public FrameResourceLabel Label { get; } = ledger.Create(FrameResourceKind.FrameContext, 1, $"frameContext[{slot}]");
         public GpuFence? Fence { get; private set; }
 
-        public FrameResourceLabel Begin() => ledger.Create(FrameResourceKind.Commands, ++generation, owner);
+        public double FenceWaitMilliseconds { get; set; }
+
+        public FrameResourceLabel Begin()
+        {
+            FenceWaitMilliseconds = 0;
+            return ledger.Create(FrameResourceKind.Commands, ++generation, owner);
+        }
 
         public void TrackTransient(Action release, FrameResourceKind kind = FrameResourceKind.Transient) =>
             transients.Add((ledger.Create(kind, generation, owner), release));

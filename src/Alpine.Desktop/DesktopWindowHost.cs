@@ -506,7 +506,7 @@ internal sealed class DesktopWindowHost(
                     renderer.Render(transform.Surface, suspended, readSurface, refreshFormat!, cancellation, finishFailed);
                     if (cancellation.IsCancellationRequested)
                         break;
-                    if (renderer.FrameLimit == renderer.Attempts)
+                    if (renderer.FrameLimit == renderer.Attempts || renderer.Material?.CaptureSequenceSubmitted == true)
                     {
                         if (renderer.Presented == 0 && renderer.Triangle is null && cube is null && renderer.Material is null)
                             throw new WindowPlatformException("presentClearFrame", "The bounded render loop did not present a frame.");

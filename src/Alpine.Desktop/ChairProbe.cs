@@ -19,34 +19,12 @@ internal sealed class ChairProbe(IDesktopMaterialPlatform platform, string shade
 
     protected override void InitializeScene()
     {
-        try
-        {
-            asset = ChairAsset.Load(bundle);
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            // Diagnostics may be shared. Keep machine-specific filesystem paths out of reports.
-            var detail = error is InvalidDataException ? error.Message : error.GetType().Name;
-            throw new WindowPlatformException("loadChairBundle", $"Could not load the E2-08 chair bundle ({detail}).");
-        }
+        asset = LoadChair(bundle, bindings);
         // Append one camera-facing diagnostic quad; both chairs use only the original cooked ranges.
         VertexData = [.. asset.Vertices, .. MaterialFixture.Vertices.AsSpan(0, 4)];
         markerIndex = (uint)asset.Indices.Length;
         var offset = asset.Vertices.Length;
         IndexData = [.. asset.Indices, .. MaterialFixture.Indices.Take(6).Select(i => checked((ushort)(i + offset)))];
-        var images = new Dictionary<(string, GpuTextureEncoding), MaterialTextureSlot>();
-        foreach (var (slotId, material) in asset.Materials)
-        {
-            var maps = new Dictionary<MaterialMapKind, MaterialMap>();
-            foreach (var (kind, map) in material.Maps)
-            {
-                var key = (map.Payload, map.Data.Encoding);
-                if (!images.TryGetValue(key, out var texture))
-                    images.Add(key, texture = Texture(map.Payload, map.Data));
-                maps.Add(kind, new(texture, map.Sampler));
-            }
-            bindings.Add(slotId, new(Neutrals, maps));
-        }
         marker = new(Neutrals, new Dictionary<MaterialMapKind, MaterialMap>());
         Prewarm(false, false);
         Prewarm(false, true);
@@ -55,7 +33,7 @@ internal sealed class ChairProbe(IDesktopMaterialPlatform platform, string shade
             AddTarget(ChairPose.Targets[1]);
     }
 
-    protected override (GpuMaterialLight, Draw[], Action<byte[]>?) Prepare(
+    protected override Pass Prepare(
         DesktopClearRenderer.FrameContext context, TriangleFrameId frame, GpuTriangleTarget target)
     {
         var chair = asset!;
@@ -79,10 +57,10 @@ internal sealed class ChairProbe(IDesktopMaterialPlatform platform, string shade
             }
         }
         if (!fixedPoses || captures.Count >= PoseCount)
-            return (ChairPose.Light, draws.ToArray(), null);
+            return new(ChairPose.Light, draws.ToArray());
         var capture = new Capture(tick, target, frame);
         captures.Add(capture);
-        return (ChairPose.Light, draws.ToArray(), pixels => capture.Pixels = pixels);
+        return new(ChairPose.Light, draws.ToArray(), pixels => capture.Pixels = pixels);
 
         void Marker(Vector3 position, Vector3 emission)
         {

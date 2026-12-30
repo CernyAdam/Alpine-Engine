@@ -13,7 +13,7 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     private readonly Stack<Action> releases = new();
     private readonly Dictionary<GpuTriangleTarget, (nint Color, nint Depth)> targets = [];
     private readonly Dictionary<GpuTextureSampler, nint> samplers = [];
-    private readonly Dictionary<(bool DoubleSided, bool Mirrored), nint> pipelines = [];
+    private readonly Dictionary<(bool DoubleSided, bool Mirrored, bool Instanced), nint> pipelines = [];
     private readonly List<(MaterialTextureSlot Slot, GpuTextureData Source)> sources = [];
     private DesktopClearRenderer renderer = null!;
     private nint vertices, indices;
@@ -28,13 +28,17 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     protected string[] TextureNames => sources.Select(source => source.Slot.Name).ToArray();
     protected int UploadBytes { get; private set; }
     protected int PipelineCount => pipelines.Count;
+    protected FrameResourceCounts[] Resources => renderer.ResourceCounts;
+    protected int MeshUploadBytes { get; private set; }
+    protected virtual bool UsesInstanceStream => false;
+    public virtual bool CaptureSequenceSubmitted => false;
     public bool TimedOut { get; private set; }
     public long SimulationTick { get; set; }
     public virtual string SummaryEvent => "materialSummary";
 
     protected abstract void InitializeScene();
     protected abstract GpuTriangleTarget NextTarget { get; }
-    protected abstract (GpuMaterialLight Light, Draw[] Draws, Action<byte[]>? Capture) Prepare(
+    protected abstract Pass Prepare(
         DesktopClearRenderer.FrameContext context, TriangleFrameId frame, GpuTriangleTarget target);
     public abstract IMaterialReport Finish(Guid operationId, DesktopGpuProbe device, DesktopClearRenderer owner,
         WindowExitReason exit, string? failure, JsonSerializerOptions options);
@@ -42,13 +46,16 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     public void Start(string target, DesktopClearRenderer owner)
     {
         renderer = owner;
-        Shaders = TriangleShaderSet.LoadMaterial(shaderDirectory, target);
+        Shaders = TriangleShaderSet.LoadMaterial(shaderDirectory, target, UsesInstanceStream);
         try
         {
             vertexShader = Own(platform.CreateTriangleShader(Shaders.Vertex.Shader), FrameResourceKind.VertexShader,
                 platform.ReleaseTriangleShader);
             fragmentShader = Own(platform.CreateTriangleShader(Shaders.Fragment.Shader), FrameResourceKind.FragmentShader,
                 platform.ReleaseTriangleShader);
+            if (Shaders.InstanceVertex is { } instance)
+                instanceShader = Own(platform.CreateTriangleShader(instance.Shader), FrameResourceKind.VertexShader,
+                    platform.ReleaseTriangleShader);
             Neutrals = [
                 Texture("NeutralBaseWhiteSrgb", Pixel(GpuTextureEncoding.Srgb, 255, 255, 255)),
                 Texture("NeutralNormalPositiveZ", Pixel(GpuTextureEncoding.Linear, 128, 128, 255)),
@@ -71,12 +78,13 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
         }
     }
 
-    private nint vertexShader, fragmentShader;
-    protected void Prewarm(bool doubleSided, bool mirrored)
+    private nint vertexShader, fragmentShader, instanceShader;
+    protected void Prewarm(bool doubleSided, bool mirrored, bool instanced = false)
     {
-        if (!pipelines.ContainsKey((doubleSided, mirrored)))
-            pipelines.Add((doubleSided, mirrored), Own(platform.CreateMaterialPipeline(vertexShader, fragmentShader,
-                doubleSided, mirrored), FrameResourceKind.Pipeline, platform.ReleaseTrianglePipeline));
+        var key = (doubleSided, mirrored, instanced);
+        if (!pipelines.ContainsKey(key))
+            pipelines.Add(key, Own(platform.CreateMaterialPipeline(instanced ? instanceShader : vertexShader, fragmentShader,
+                doubleSided, mirrored, instanced), FrameResourceKind.Pipeline, platform.ReleaseTrianglePipeline));
     }
 
     protected void AddTarget(GpuTriangleTarget target)
@@ -99,9 +107,12 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
         GpuMaterialTextureUpload[] uploads = [];
         GpuMaterialDraw[] draws = [];
         GpuMaterialLight light = default;
+        GpuMaterialInstanceUpload instances = default;
+        Action<GpuMaterialWork>? recorded = null;
         if (!staged)
         {
-            var bytes = new byte[vertexData.Length + indexData.Length];
+            MeshUploadBytes = vertexData.Length + indexData.Length;
+            var bytes = new byte[MeshUploadBytes];
             vertexData.CopyTo(bytes);
             indexData.CopyTo(bytes.AsSpan(vertexData.Length));
             var buffer = platform.CreateMaterialUpload(bytes);
@@ -116,8 +127,20 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
         {
             var pass = Prepare(context, frame, target);
             light = pass.Light;
-            draws = pass.Draws.Select(draw => new GpuMaterialDraw(pipelines[draw.Pipeline], draw.Transform, draw.Constants,
-                draw.Textures.Bind(context, samplers), draw.First, draw.Count)).ToArray();
+            draws = pass.Draws.Select(draw => new GpuMaterialDraw(
+                pipelines[(draw.Pipeline.DoubleSided, draw.Pipeline.Mirrored, draw.InstanceCount != 0)],
+                draw.Transform, draw.Constants, draw.Textures.Bind(context, samplers), draw.First, draw.Count,
+                draw.InstanceOffset, draw.InstanceCount)).ToArray();
+            if (pass.Instances is { Length: > 0 } stream)
+            {
+                var bytes = MemoryMarshal.AsBytes(stream.AsSpan()).ToArray();
+                var instanceBuffer = platform.CreateCubeBuffer(bytes.Length, index: false);
+                context.TrackTransient(() => platform.ReleaseCubeBuffer(instanceBuffer), FrameResourceKind.InstanceBuffer);
+                var stagingBuffer = platform.CreateMaterialUpload(bytes);
+                context.TrackTransient(() => platform.ReleaseTriangleDownload(stagingBuffer), FrameResourceKind.UploadBuffer);
+                instances = new(instanceBuffer, stagingBuffer, (uint)bytes.Length);
+            }
+            recorded = pass.Recorded;
             if (pass.Capture is { } capture)
             {
                 var readback = platform.CreateTriangleDownload(target.DownloadBytes);
@@ -131,7 +154,7 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
             }
         }
         return new(vertices, indices, meshUpload, (uint)vertexData.Length, (uint)indexData.Length, uploads,
-            buffers.Color, buffers.Depth, target, download, light, draws);
+            buffers.Color, buffers.Depth, target, download, light, draws, instances, recorded);
     }
 
     protected void QueueClose() => platform.QueueTriangleWindowClose();
@@ -187,6 +210,38 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
         return handle;
     }
 
+    protected ChairAsset LoadChair(string bundle, Dictionary<string, MaterialTextures> bindings)
+    {
+        ChairAsset asset;
+        try
+        {
+            asset = ChairAsset.Load(bundle);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            var detail = error is InvalidDataException ? error.Message : error.GetType().Name;
+            throw new WindowPlatformException("loadChairBundle", $"Could not load the E2-08 chair bundle ({detail}).");
+        }
+
+        var images = new Dictionary<(string, GpuTextureEncoding), MaterialTextureSlot>();
+        foreach (var (slotId, material) in asset.Materials)
+        {
+            var maps = new Dictionary<MaterialMapKind, MaterialMap>();
+            foreach (var (kind, map) in material.Maps)
+            {
+                var key = (map.Payload, map.Data.Encoding);
+                if (!images.TryGetValue(key, out var texture))
+                    images.Add(key, texture = Texture(map.Payload, map.Data));
+                maps.Add(kind, new(texture, map.Sampler));
+            }
+            bindings.Add(slotId, new(Neutrals, maps));
+        }
+        return asset;
+    }
+
     protected sealed record Draw((bool DoubleSided, bool Mirrored) Pipeline, GpuMaterialTransform Transform,
-        GpuMaterialConstants Constants, MaterialTextures Textures, uint First, uint Count);
+        GpuMaterialConstants Constants, MaterialTextures Textures, uint First, uint Count,
+        uint InstanceOffset = 0, uint InstanceCount = 0);
+    protected readonly record struct Pass(GpuMaterialLight Light, Draw[] Draws, Action<byte[]>? Capture = null,
+        GpuMaterialInstance[]? Instances = null, Action<GpuMaterialWork>? Recorded = null);
 }

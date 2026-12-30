@@ -94,7 +94,7 @@ internal static class ChairEvidence
 
     private static double Distance(InputPoint a, InputPoint b) => double.Hypot(a.X - b.X, a.Y - b.Y);
 
-    private static (double, double, double) MappedNormal(long tick, bool mirror)
+    internal static (double, double, double) MappedNormal(long tick, bool mirror)
     {
         var (s, c) = Math.SinCos(tick * Math.PI / 180);
         var sx = mirror ? -1.15 : 1;

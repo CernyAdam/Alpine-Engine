@@ -19,6 +19,7 @@
     <Compile Include="../../src/Alpine.Desktop/Chair*.cs" />
     <Compile Include="../../src/Alpine.Desktop/MaterialSession.cs" Link="MaterialSession.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopMaterialProbe.cs" Link="DesktopMaterialProbe.cs" />
+    <Compile Include="../../src/Alpine.Desktop/HillsideScene.cs" Link="HillsideScene.cs" />
     <Compile Include="../../src/Alpine.Desktop/MaterialFixture.cs" Link="MaterialFixture.cs" />
     <Compile Include="../../src/Alpine.Desktop/MaterialTextures.cs" Link="MaterialTextures.cs" />
     <Compile Include="../../src/Alpine.Desktop/MaterialEvidence.cs" Link="MaterialEvidence.cs" />

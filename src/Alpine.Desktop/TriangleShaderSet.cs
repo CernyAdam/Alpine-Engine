@@ -6,15 +6,16 @@ using Alpine.Platform.Sdl;
 namespace Alpine.Desktop;
 
 internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
-    TriangleShaderArtifact Vertex, TriangleShaderArtifact Fragment)
+    TriangleShaderArtifact Vertex, TriangleShaderArtifact Fragment, TriangleShaderArtifact? InstanceVertex = null)
 {
     internal const int UniformSlot = 0;
 
     public static TriangleShaderSet Load(string directory, string target) => Load(directory, target, "Triangle");
     public static TriangleShaderSet LoadCube(string directory, string target) => Load(directory, target, "Cube");
-    public static TriangleShaderSet LoadMaterial(string directory, string target) => Load(directory, target, "Material");
+    public static TriangleShaderSet LoadMaterial(string directory, string target, bool instanced = false) =>
+        Load(directory, target, "Material", instanced);
 
-    private static TriangleShaderSet Load(string directory, string target, string program)
+    private static TriangleShaderSet Load(string directory, string target, string program, bool instanced = false)
     {
         var cube = program == "Cube";
         var material = program == "Material";
@@ -43,11 +44,13 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
             Require(root, "sdl", "3.4.20", "manifest.json");
             return new(key, Digest(manifestBytes),
                 LoadStage("vert", "vertex", $"{program}VS", "vs_6_0", fragment: false),
-                LoadStage("frag", "fragment", $"{program}PS", "ps_6_0", fragment: true));
+                LoadStage("frag", "fragment", $"{program}PS", "ps_6_0", fragment: true),
+                instanced ? LoadStage("vert", "vertex", "MaterialInstanceVS", "vs_6_0", fragment: false,
+                    shaderId: "material-instance.vert") : null);
 
-            TriangleShaderArtifact LoadStage(string suffix, string stage, string entry, string profile, bool fragment)
+            TriangleShaderArtifact LoadStage(string suffix, string stage, string entry, string profile, bool fragment, string? shaderId = null)
             {
-                var id = $"{source}.{suffix}";
+                var id = shaderId ?? $"{source}.{suffix}";
                 var location = $"{target} {id} ({entry}/{stage})";
                 var matches = root.GetProperty("shaders").EnumerateArray()
                     .Where(shader => shader.GetProperty("id").GetString() == id).ToArray();

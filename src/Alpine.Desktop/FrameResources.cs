@@ -4,7 +4,7 @@ internal enum FrameResourceKind
 {
     VideoReference, Window, Device, WindowClaim, FrameContext, Commands, Fence, Transient, Readback,
     VertexShader, FragmentShader, Pipeline, ColorTarget, DownloadBuffer, PipelineReference,
-    DepthTarget, VertexBuffer, IndexBuffer, UploadBuffer, AttachmentReference, SampledTexture, Sampler, TextureReference
+    DepthTarget, VertexBuffer, IndexBuffer, UploadBuffer, AttachmentReference, SampledTexture, Sampler, TextureReference, InstanceBuffer
 }
 
 internal readonly record struct FrameResourceLabel(long Id, FrameResourceKind Kind, long Generation, string Owner);

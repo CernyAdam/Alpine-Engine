@@ -12,6 +12,7 @@ struct MaterialVarying
     float3 Normal : TEXCOORD0;
     float4 Tangent : TEXCOORD1;
     float2 Uv : TEXCOORD2;
+    nointerpolation float4 Tint : TEXCOORD3;
 };
 
 cbuffer MaterialDraw : register(b0, space1)
@@ -29,6 +30,16 @@ MaterialVarying MaterialVS(MaterialVertex input)
     output.Tangent.xyz = World0.xyz * input.Tangent.x + World1.xyz * input.Tangent.y + World2.xyz * input.Tangent.z;
     output.Tangent.w = input.Tangent.w * World0.w;
     output.Uv = input.Uv;
+    output.Tint = 1.0;
+    return output;
+}
+
+MaterialVarying MaterialInstanceVS(MaterialVertex input, float4 translationScale : TEXCOORD4, float4 tint : TEXCOORD5)
+{
+    // This stream supports translation and positive uniform scale, so the tangent frame stays in world axes.
+    input.Position = input.Position * translationScale.w + translationScale.xyz;
+    MaterialVarying output = MaterialVS(input);
+    output.Tint = tint;
     return output;
 }
 
@@ -67,7 +78,7 @@ float3 EncodeSrgb(float3 linearRgb)
 float4 MaterialPS(MaterialVarying input, bool front : SV_IsFrontFace) : SV_Target0
 {
     // Base and emission use sRGB texture formats. Sampling decodes their RGB and leaves alpha linear.
-    float4 base = BaseImage.Sample(BaseSampler, input.Uv) * BaseFactor;
+    float4 base = BaseImage.Sample(BaseSampler, input.Uv) * BaseFactor * input.Tint;
     float3 mapped = NormalImage.Sample(NormalSampler, input.Uv).rgb * 2.0 - 1.0;
     float2 roughMetal = SurfaceImage.Sample(SurfaceSampler, input.Uv).gb;
     float occlusion = OcclusionImage.Sample(OcclusionSampler, input.Uv).r;
