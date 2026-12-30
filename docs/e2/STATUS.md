@@ -11,7 +11,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-05 | Passed | A04 passed on Apple M3 Metal in the checkout and in a published app. A rejected slot change preserved identical pixels, and a compatible change drew new pixels and retired the prior pipeline. 89 tests passed. Native Direct3D 12 remains pending. [Run guide](shader-reload.md) |
 | E2-06 | Passed | Apple M3 Metal passed eight fixed-pose captures, both depth orders, mirrored winding and resize recovery. 100 tests passed. Native Direct3D 12 remains pending. [Run guide](cube-projection.md) |
 | E2-07 | Passed | Apple M3 Metal passed 31 fenced material swatches, rejected flipped and wrong-gamma controls, and retired a queued upload on close. The cube regression and 108 tests passed. Native Direct3D 12 remains pending. [Run guide](material-readback.md) |
-| E2-08 | Pending | Rigid GLB cook and validation |
+| E2-08 | Passed | Khronos reported zero errors and warnings. Two clean cooks matched byte for byte. CPU mesh, material, socket and failed-publication checks passed, as did 108 managed tests. [Cook and E2-09 handoff](rigid-cook.md) |
 | E2-09 | Pending | A03 rotating chair, mirror and anchors |
 | E2-10 | Pending | Lit hillside and moving instances |
 | E2-11 | Pending | A05 close, loss and recreation |
@@ -334,3 +334,27 @@ Append a dated entry for each run below.
 
 - All five final native modes reported zero outstanding owners. Native Windows x64 Direct3D 12 still needs the material passes, negative controls and close exercise with the cooked DXIL, alongside the retained cube checks. A03 still needs the rigid GLB chair, mirrored shading and anchor observations. GPU device loss and recreation remain deferred to A05.
 - Next action is [E2-08 · Cook a validated rigid GLB chair fixture](prompts/08-glb.md).
+
+### E2-08 · 2026-12-30
+
+- Tested the E2-08 working tree over `c5facf81994d09923bd53c8fcb270886cf106c02` from a clean Git root on macOS 27.3.1 (26C91), arm64, .NET SDK 10.0.405, CPython 3.13.7, zlib 1.2.12 and Node 24.24.0. Verified the retained E2-07 Metal report `0b146c33309040ec8a28194b70f2329a` against the checkout's selected MSL shader key and manifest digest. The focused material tests passed 4/4.
+- Added the original `content/fixtures/chair/{generate.py,chair.glb,chair.asset.json}`, the offline `tools/Alpine.RigidCook/{cook.py,importer.py,rigid_profile.py,validate.cjs,verify.py}`, and the [rigid cook guide](rigid-cook.md). The new player-facing interface is a schema 1 CPU bundle of indexed geometry, material slots, RGBA8 image payloads and row-vector node/socket transforms. Stable UUIDs come from the tracked sidecar. The guide records the input limits, accepted fields, bundle layout, fixture coordinates, archive digest and reproduction commands.
+- The pinned Khronos validator exited 0 with **0 errors, 0 warnings, 1 info, 0 hints**. Its sole message identified the intentional empty Grip node. Raw report in `artifacts/e2-08/validator.json`. Both empty-cache runs, including an accented path with spaces, produced identical manifests, payloads and complete archives. Bundle SHA-256 was `86bcb27308471654cf5cd1463865d93227743fd296843e60ada54bfaa2ae5d9c`.
+- The six display-free cook checks passed. The CPU reader observed 120 vertices, 180 indices, 60 outward-facing triangles, two expected slot UUIDs and the four authored color quadrants. Rest-world bounds were `(-1,0.375,-0.375)` to `(0.5,2.25,0.5)`. Grip was at `(-0.375,2.25,0.4375)` with its local Y axis pointing along world −Z. A rotated, mirrored and nonuniformly scaled parent placed Grip at `(-0.4375,2.25,0.75)`. All 25 malformed inputs failed with the expected diagnostics. An injected disk-full replacement error and a timed-out worker also preserved the previous readable bundle. A subsequent valid revision published successfully.
+- Ran the following commands from the Git root. Each final command exited 0. The Release build had zero warnings and errors, the full managed suite passed 108/108 with zero skips, and the headless replay matched the reference bytes (SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`). The full E1 verifier passed its eight automated checks and reported its three manual modes as `manualOptInRequired`. Its summary is `artifacts/e1-verify/4b099e00b95b4b26a152217eb37acefd.json`. The initial sandboxed restore and build stalled and were stopped after both commands succeeded with normal MSBuild process access.
+
+  ```sh
+  node tools/Alpine.RigidCook/validate.cjs artifacts/e2-08/package content/fixtures/chair/chair.glb > artifacts/e2-08/validator.json
+  python3 tools/Alpine.RigidCook/cook.py content/fixtures/chair/chair.asset.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable python3 tools/Alpine.RigidCook/verify.py
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName~MaterialTests' -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64
+  git diff --check
+  ```
+
+- E2-08 required a CPU cook. Native chair rendering and mirrored shading remain pending on Metal and Direct3D 12. Physical Windows x64 E1 automation and A01/A02 observations remain open under E1-09-Win, and the E2-07 Direct3D 12 material run remains pending.
+- Next action is [E2-09 · Rotate a textured chair and verify its mirror](prompts/09-chair.md).

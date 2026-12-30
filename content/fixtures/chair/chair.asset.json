@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "assetId": "461daa4a-9c38-4490-90a0-169a5e282520",
+  "source": "chair.glb",
+  "importer": "alpine.rigid/1",
+  "rights": "Original Alpine Engine test content. Geometry, chart and normal texel may be used, modified and redistributed with the engine and its examples.",
+  "slots": {
+    "Upholstery": "cccc9222-474f-4efb-8491-ddc40c907f68",
+    "Alloy": "56dc7640-ec97-48ba-b9b2-7cb52d4748d2"
+  },
+  "sockets": {
+    "Grip": "42631588-60d4-462f-8db0-5d292633430a"
+  }
+}
