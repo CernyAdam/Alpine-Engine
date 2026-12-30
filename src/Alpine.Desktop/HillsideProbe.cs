@@ -7,7 +7,7 @@ using Alpine.Platform.Sdl;
 namespace Alpine.Desktop;
 
 internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string shaders, string bundle,
-    HillsideMode mode) : MaterialSession(platform, shaders)
+    HillsideMode mode, RecoveryExercise exercise = RecoveryExercise.None) : MaterialSession(platform, shaders)
 {
     private readonly Dictionary<string, MaterialTextures> bindings = [];
     private readonly List<Capture> captures = [];
@@ -22,8 +22,12 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
     private int Limit => Stress ? HillsideScene.StressBatchLimit : HillsideScene.SmallBatchLimit;
     protected override bool UsesInstanceStream => true;
     protected override GpuTriangleTarget NextTarget => Stress ? HillsideScene.StressTarget : HillsideScene.Target;
-    public override bool CaptureSequenceSubmitted => Capturing && captures.Count == MarkerCount;
-    public override string SummaryEvent => Stress ? "hillsideStressSummary" : "hillsideSummary";
+    public override UploadRecovery? Recovery { get; } = exercise == RecoveryExercise.None ? null : new(exercise);
+    public override bool CaptureSequenceSubmitted => Recovery is { } recovery
+        ? captures.Count == 2 && recovery.LateWorkRejected
+        : Capturing && captures.Count == MarkerCount;
+    public override string SummaryEvent => Recovery is not null ? "uploadRecoverySummary" :
+        Stress ? "hillsideStressSummary" : "hillsideSummary";
 
     protected override void InitializeScene()
     {
@@ -83,8 +87,12 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
 
     protected override Pass Prepare(DesktopClearRenderer.FrameContext context, TriangleFrameId frame, GpuTriangleTarget target)
     {
-        var marker = Stress ? HillsideScene.StressMarker : Capturing ? HillsideScene.Markers[captures.Count] :
-            new("preview", SimulationTick, HillsideScene.Orbit(SimulationTick));
+        if (Recovery is not null && (captures.Count == 2 ||
+            (captures.Count == 1 && captures[0].Frame.DeviceGeneration == frame.DeviceGeneration)))
+            return new(default, []);
+
+        var marker = Recovery is not null ? HillsideScene.Markers[^1] : Stress ? HillsideScene.StressMarker :
+            Capturing ? HillsideScene.Markers[captures.Count] : new("preview", SimulationTick, HillsideScene.Orbit(SimulationTick));
         var camera = marker.Camera;
         var matrix = camera.Matrix(target);
         var props = Stress ? stressProps : HillsideScene.SmallProps(marker.Tick);
@@ -115,9 +123,12 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
 
         var capture = new Capture(marker, frame, props.Length, stream.Visible.Length, stream.Batches);
         captures.Add(capture);
+        var originalRecoveryFrame = Recovery is not null && captures.Count == 1;
         return new(light, [.. draws], pixels =>
         {
             capture.Pixels = pixels;
+            if (originalRecoveryFrame)
+                Recovery!.QueueUpload();
             capture.FenceWaitCpuMilliseconds = context.FenceWaitMilliseconds;
             capture.RecordToReadbackCpuMilliseconds = Stopwatch.GetElapsedTime(capture.RecordedAt).TotalMilliseconds;
             capture.ResourcePeaks = Resources.Where(resource => resource.Peak > 0)
@@ -146,10 +157,12 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
     private static GpuMaterialConstants FlatValues(Vector4 tint) =>
         (MaterialValues.Default with { BaseFactor = tint, NormalStrength = 0 }).ToGpu();
 
-    public override HillsideReport Finish(Guid operationId, DesktopGpuProbe device, DesktopClearRenderer owner,
+    public override IMaterialReport Finish(Guid operationId, DesktopGpuProbe device, DesktopClearRenderer owner,
         WindowExitReason exit, string? failure, JsonSerializerOptions options)
     {
-        var root = Path.Combine("artifacts", "e2-10", Stress ? "stress" : "hillside", device.Target, operationId.ToString("N"));
+        var root = Recovery is null
+            ? Path.Combine("artifacts", "e2-10", Stress ? "stress" : "hillside", device.Target, operationId.ToString("N"))
+            : Path.Combine("artifacts", "e2-11", device.Target, operationId.ToString("N"));
         var results = new List<HillsideMeasurement>();
         if (Capturing)
         {
@@ -158,7 +171,8 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
             {
                 if (capture.Pixels is not { } pixels || capture.Work is not { } work)
                     continue;
-                var file = capture.Marker.Name + ".png";
+                var file = Recovery is null ? capture.Marker.Name + ".png" :
+                    results.Count == 0 ? "original.png" : "recreated.png";
                 using (var output = File.Create(Path.Combine(root, file)))
                     TrianglePixels.WritePng(output, NextTarget, pixels, srgb: true);
                 var samples = HillsideEvidence.Measure(capture.Marker, NextTarget, pixels, terrain);
@@ -175,10 +189,42 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
                     capture.Visible, capture.Batches, expected, work, capture.FenceWaitCpuMilliseconds,
                     capture.RecordToReadbackCpuMilliseconds, capture.ResourcePeaks, samples, passed));
             }
-            if (exit != WindowExitReason.FrameLimitReached || results.Count != MarkerCount)
-                failure ??= $"Completed {results.Count} of {MarkerCount} required hillside captures; exit {exit}.";
-            if (!Stress && results.Count == MarkerCount && results[0].RgbaSha256 != results[1].RgbaSha256)
-                failure ??= "Reordering the instance stream changed the fixed-view pixels.";
+            if (Recovery is null)
+            {
+                if (exit != WindowExitReason.FrameLimitReached || results.Count != MarkerCount)
+                    failure ??= $"Completed {results.Count} of {MarkerCount} required hillside captures; exit {exit}.";
+                if (!Stress && results.Count == MarkerCount && results[0].RgbaSha256 != results[1].RgbaSha256)
+                    failure ??= "Reordering the instance stream changed the fixed-view pixels.";
+            }
+        }
+
+        if (Recovery is { } recovery)
+        {
+            var matched = results.Count == 2 && results[0].Camera == results[1].Camera &&
+                results[0].Tick == results[1].Tick && results[0].RgbaSha256 == results[1].RgbaSha256 &&
+                results[0].Frame.DeviceGeneration != results[1].Frame.DeviceGeneration;
+            if (owner.Outstanding.Length > 0 || owner.InvalidSubmissions != 0)
+                failure ??= "Outstanding GPU owners or invalid submissions.";
+            if (recovery.Injection?.OverlapObserved != true)
+                failure ??= "The submitted upload did not have an observed unsignaled fence at injection.";
+            if (recovery.Exercise == RecoveryExercise.CloseDuringUpload)
+            {
+                if (exit != WindowExitReason.WindowClosed || results.Count != 1 || recovery.RecreationAttempts != 0 ||
+                    recovery.FenceAtRetirement != "signaled")
+                    failure ??= "Close did not settle the submitted upload and exit without recreation.";
+            }
+            else if (exit != WindowExitReason.FrameLimitReached || !matched || recovery.RecreationAttempts != 1 ||
+                recovery.FenceAtRetirement != "discardedAfterLoss" || !recovery.LateWorkRejected)
+                failure ??= "Recovery did not reject stale work and reproduce the original fenced frame.";
+
+            var recoveryReport = new UploadRecoveryReport(operationId, failure is null, failure, recovery.Exercise, device.Target,
+                device.Request.DebugMode, "unavailable", Shaders?.Key, chair?.BundleHash, exit, recovery.Injection,
+                recovery.FenceAtRetirement, recovery.RecreationAttempts, recovery.RestartRequired, matched,
+                recovery.ShutdownMilliseconds, recovery.LossTeardownMilliseconds, owner.Submissions,
+                owner.InvalidSubmissions, owner.RejectedStaleSubmissions, owner.RejectedStaleCompletions,
+                [.. recovery.Devices], owner.Ledger.ByDevice, owner.Outstanding, [.. results]);
+            File.WriteAllText(Path.Combine(root, "summary.json"), JsonSerializer.Serialize(recoveryReport, options));
+            return recoveryReport;
         }
 
         if ((Capturing && PublishedAtClose != TextureNames.Length) || owner.Outstanding.Length > 0)
@@ -261,4 +307,11 @@ internal sealed record HillsideReport(Guid OperationId, bool Passed, string? Fai
     string? BundleSha256, uint? Seed, HillsideBounds? Terrain, int Width, int Height, int BatchLimit, int InstanceStride,
     int MeshUploadBytes, int TextureUploadBytes, int Pipelines, long Presented, int ReuseWaits, int DrainWaits, int IdleWaits,
     double WaitCpuMilliseconds, double? GpuMilliseconds, string GpuTimingStatus, FrameResourceCounts[] Resources,
+    FrameResourceLabel[] OutstandingOwnedResources, HillsideMeasurement[] Captures) : IMaterialReport;
+
+internal sealed record UploadRecoveryReport(Guid OperationId, bool Passed, string? Failure, RecoveryExercise Exercise,
+    string Target, bool SdlDebugMode, string NativeValidation, string? ShaderKey, string? BundleSha256, WindowExitReason Exit,
+    UploadInjection? Injection, string? FenceAtRetirement, int RecreationAttempts, bool RestartRequired, bool RecreatedFrameMatched,
+    double ShutdownMilliseconds, double LossTeardownMilliseconds, int Submissions, int InvalidSubmissions,
+    int RejectedStaleSubmissions, int RejectedStaleCompletions, RecoveryDevice[] Devices, DeviceResourceCounts[] Resources,
     FrameResourceLabel[] OutstandingOwnedResources, HillsideMeasurement[] Captures) : IMaterialReport;

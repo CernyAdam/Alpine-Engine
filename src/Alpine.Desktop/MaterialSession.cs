@@ -31,7 +31,10 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     protected FrameResourceCounts[] Resources => renderer.ResourceCounts;
     protected int MeshUploadBytes { get; private set; }
     protected virtual bool UsesInstanceStream => false;
+    protected virtual TriangleShaderSet LoadShaders(string target) =>
+        TriangleShaderSet.LoadMaterial(shaderDirectory, target, UsesInstanceStream);
     public virtual bool CaptureSequenceSubmitted => false;
+    public virtual UploadRecovery? Recovery => null;
     public bool TimedOut { get; private set; }
     public long SimulationTick { get; set; }
     public virtual string SummaryEvent => "materialSummary";
@@ -46,16 +49,10 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     public void Start(string target, DesktopClearRenderer owner)
     {
         renderer = owner;
-        Shaders = TriangleShaderSet.LoadMaterial(shaderDirectory, target, UsesInstanceStream);
+        Shaders = LoadShaders(target);
         try
         {
-            vertexShader = Own(platform.CreateTriangleShader(Shaders.Vertex.Shader), FrameResourceKind.VertexShader,
-                platform.ReleaseTriangleShader);
-            fragmentShader = Own(platform.CreateTriangleShader(Shaders.Fragment.Shader), FrameResourceKind.FragmentShader,
-                platform.ReleaseTriangleShader);
-            if (Shaders.InstanceVertex is { } instance)
-                instanceShader = Own(platform.CreateTriangleShader(instance.Shader), FrameResourceKind.VertexShader,
-                    platform.ReleaseTriangleShader);
+            CreateShaders();
             Neutrals = [
                 Texture("NeutralBaseWhiteSrgb", Pixel(GpuTextureEncoding.Srgb, 255, 255, 255)),
                 Texture("NeutralNormalPositiveZ", Pixel(GpuTextureEncoding.Linear, 128, 128, 255)),
@@ -64,18 +61,62 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
                 Texture("NeutralEmissionWhiteSrgb", Pixel(GpuTextureEncoding.Srgb, 255, 255, 255))
             ];
             InitializeScene();
-            foreach (var sampler in Enum.GetValues<GpuTextureSampler>())
-                samplers.Add(sampler, Own(platform.CreateMaterialSampler(sampler), FrameResourceKind.Sampler, platform.ReleaseMaterialSampler));
-            vertices = Own(platform.CreateCubeBuffer(MemoryMarshal.AsBytes(VertexData.AsSpan()).Length, index: false),
-                FrameResourceKind.VertexBuffer, platform.ReleaseCubeBuffer);
-            indices = Own(platform.CreateCubeBuffer(IndexData.Length * sizeof(ushort), index: true),
-                FrameResourceKind.IndexBuffer, platform.ReleaseCubeBuffer);
+            CreateBuffers();
         }
         catch
         {
             Release();
             throw;
         }
+    }
+
+    public void Rebuild()
+    {
+        var variants = pipelines.Keys.ToArray();
+        var formats = targets.Keys.ToArray();
+        pipelines.Clear();
+        targets.Clear();
+        samplers.Clear();
+        staged = meshReady = TimedOut = false;
+        foreach (var (slot, _) in sources)
+            slot.Reopen(renderer.DeviceGeneration);
+
+        try
+        {
+            CreateShaders();
+            foreach (var (doubleSided, mirrored, instanced) in variants)
+                Prewarm(doubleSided, mirrored, instanced);
+            foreach (var format in formats)
+                AddTarget(format);
+            CreateBuffers();
+        }
+        catch
+        {
+            Release();
+            throw;
+        }
+    }
+
+    private void CreateShaders()
+    {
+        var shaders = Shaders!;
+        vertexShader = Own(platform.CreateTriangleShader(shaders.Vertex.Shader), FrameResourceKind.VertexShader,
+            platform.ReleaseTriangleShader);
+        fragmentShader = Own(platform.CreateTriangleShader(shaders.Fragment.Shader), FrameResourceKind.FragmentShader,
+            platform.ReleaseTriangleShader);
+        if (shaders.InstanceVertex is { } instance)
+            instanceShader = Own(platform.CreateTriangleShader(instance.Shader), FrameResourceKind.VertexShader,
+                platform.ReleaseTriangleShader);
+    }
+
+    private void CreateBuffers()
+    {
+        foreach (var sampler in Enum.GetValues<GpuTextureSampler>())
+            samplers.Add(sampler, Own(platform.CreateMaterialSampler(sampler), FrameResourceKind.Sampler, platform.ReleaseMaterialSampler));
+        vertices = Own(platform.CreateCubeBuffer(MemoryMarshal.AsBytes(VertexData.AsSpan()).Length, index: false),
+            FrameResourceKind.VertexBuffer, platform.ReleaseCubeBuffer);
+        indices = Own(platform.CreateCubeBuffer(IndexData.Length * sizeof(ushort), index: true),
+            FrameResourceKind.IndexBuffer, platform.ReleaseCubeBuffer);
     }
 
     private nint vertexShader, fragmentShader, instanceShader;
@@ -96,6 +137,14 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
 
     public void Record(DesktopClearRenderer.FrameContext context, GpuCommands commands, TriangleFrameId frame,
         out GpuDrawable? acquired) => platform.RecordMaterial(commands, () => PrepareFrame(context, frame), out acquired);
+
+    public void RecordRecoveryUpload(DesktopClearRenderer.FrameContext context, GpuCommands commands)
+    {
+        var (slot, source) = sources[^1];
+        var upload = slot.Stage(context, source);
+        platform.RecordMaterialTextureUpload(commands, upload);
+        Recovery!.RecordUpload(context, slot.Name, source.ByteCount);
+    }
 
     private GpuMaterialFrame PrepareFrame(DesktopClearRenderer.FrameContext context, TriangleFrameId frame)
     {
@@ -157,7 +206,7 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
             buffers.Color, buffers.Depth, target, download, light, draws, instances, recorded);
     }
 
-    protected void QueueClose() => platform.QueueTriangleWindowClose();
+    internal void QueueClose() => platform.QueueTriangleWindowClose();
     public virtual void AfterSubmit() { }
 
     public void WaitForFence(IDesktopFramePlatform frames, GpuFence fence, TimeProvider time, long started)
@@ -177,21 +226,57 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     {
         PendingAtClose = UploadPending;
         PublishedAtClose = sources.Count(source => source.Slot.ActiveRevision.HasValue);
+        CloseTextures();
+    }
+
+    private void CloseTextures()
+    {
+        List<Exception>? failures = null;
         foreach (var (slot, _) in sources)
-            slot.Close();
+        {
+            try
+            {
+                slot.Close();
+            }
+            catch (Exception exception)
+            {
+                (failures ??= []).Add(exception);
+            }
+        }
+        if (failures is not null)
+            throw new AggregateException("Material texture cleanup failed.", failures);
     }
 
     public void Release()
     {
-        foreach (var (slot, _) in sources)
-            slot.Close();
+        List<Exception>? failures = null;
+        try
+        {
+            CloseTextures();
+        }
+        catch (Exception exception)
+        {
+            (failures ??= []).Add(exception);
+        }
+
         while (releases.TryPop(out var release))
-            release();
+        {
+            try
+            {
+                release();
+            }
+            catch (Exception exception)
+            {
+                (failures ??= []).Add(exception);
+            }
+        }
+        if (failures is not null)
+            throw new AggregateException("Material GPU cleanup failed.", failures);
     }
 
     protected MaterialTextureSlot Texture(string name, GpuTextureData source)
     {
-        var slot = new MaterialTextureSlot(platform, renderer.Ledger, name, source.Encoding);
+        var slot = new MaterialTextureSlot(platform, renderer.Ledger, name, source.Encoding, renderer.DeviceGeneration);
         sources.Add((slot, source));
         return slot;
     }
@@ -202,11 +287,8 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     private nint Own(nint handle, FrameResourceKind kind, Action<nint> release)
     {
         var label = renderer.Ledger.Create(kind, renderer.DeviceGeneration, "material");
-        releases.Push(() =>
-        {
-            release(handle);
-            renderer.Ledger.Retire(label);
-        });
+        releases.Push(() => renderer.Ledger.Release(label, () => release(handle),
+            gpuMayStillUse: kind is FrameResourceKind.ColorTarget or FrameResourceKind.DepthTarget));
         return handle;
     }
 

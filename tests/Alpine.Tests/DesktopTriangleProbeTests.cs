@@ -313,8 +313,9 @@ public sealed partial class DesktopWindowHostTests
 
         public void QueueTriangleWindowClose()
         {
-            Assert.IsTrue(PendingFences.Contains(downloadFrame));
-            Assert.IsFalse(CompletedFences.Contains(downloadFrame));
+            var pendingFrame = RecoveryUploadCommand != 0 ? RecoveryUploadCommand : downloadFrame;
+            Assert.IsTrue(PendingFences.Contains(pendingFrame));
+            Assert.IsFalse(CompletedFences.Contains(pendingFrame));
             QueueChange(WindowEvent.CloseRequested, State);
         }
     }

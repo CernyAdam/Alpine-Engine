@@ -172,24 +172,45 @@ public sealed partial class SdlDesktopWindow : IDesktopMaterialPlatform
         }
         foreach (var upload in frame.TextureUploads)
         {
+            RecordTextureUpload(copy, upload);
             bytes += (uint)upload.Data.ByteCount;
-            foreach (var mip in upload.Data.Copies)
-            {
-                var source = new SDL.GPUTextureTransferInfo
-                {
-                    TransferBuffer = upload.Staging, Offset = (uint)mip.Offset,
-                    PixelsPerRow = (uint)(mip.RowPitch / 4), RowsPerLayer = (uint)mip.Height
-                };
-                var destination = new SDL.GPUTextureRegion
-                {
-                    Texture = upload.Texture, MipLevel = (uint)mip.Level,
-                    W = (uint)mip.Width, H = (uint)mip.Height, D = 1
-                };
-                SDL.UploadToGPUTexture(copy, in source, in destination, false);
-            }
         }
         SDL.EndGPUCopyPass(copy);
         return bytes;
+    }
+
+    public void RecordMaterialTextureUpload(GpuCommands commands, GpuMaterialTextureUpload upload)
+    {
+        RequireOwnerThread();
+        var copy = SDL.BeginGPUCopyPass(commands.Handle);
+        if (copy == 0)
+            throw Failure("SDL_BeginGPUCopyPass", "Could not record the recovery upload.");
+        try
+        {
+            RecordTextureUpload(copy, upload);
+        }
+        finally
+        {
+            SDL.EndGPUCopyPass(copy);
+        }
+    }
+
+    private static void RecordTextureUpload(nint copy, GpuMaterialTextureUpload upload)
+    {
+        foreach (var mip in upload.Data.Copies)
+        {
+            var source = new SDL.GPUTextureTransferInfo
+            {
+                TransferBuffer = upload.Staging, Offset = (uint)mip.Offset,
+                PixelsPerRow = (uint)(mip.RowPitch / 4), RowsPerLayer = (uint)mip.Height
+            };
+            var destination = new SDL.GPUTextureRegion
+            {
+                Texture = upload.Texture, MipLevel = (uint)mip.Level,
+                W = (uint)mip.Width, H = (uint)mip.Height, D = 1
+            };
+            SDL.UploadToGPUTexture(copy, in source, in destination, false);
+        }
     }
 
     private static GpuMaterialWork DrawMaterials(GpuCommands commands, GpuMaterialFrame frame)

@@ -508,6 +508,8 @@ public sealed partial class DesktopWindowHostTests
         public string? Title { get; private set; }
         public string GpuDriver { get; init; } = "metal";
         public bool ColorTargetSupported { get; init; } = true;
+        public bool AllowClaimTeardown { get; init; }
+        public string ShaderFormats { get; init; } = "fake shader formats";
         public GpuDeviceRequest? GpuRequest { get; private set; }
         public List<string> Calls { get; } = [];
         public List<int> Waits { get; } = [];
@@ -578,7 +580,7 @@ public sealed partial class DesktopWindowHostTests
         {
             Assert.IsTrue(gpuDevice);
             Record("readGpu");
-            return new GpuDeviceInfo(GpuDriver, null, "fake shader formats");
+            return new GpuDeviceInfo(GpuDriver, null, ShaderFormats);
         }
 
         public void ClaimWindowForGpu()
@@ -609,8 +611,9 @@ public sealed partial class DesktopWindowHostTests
         public void DestroyGpuDevice()
         {
             Assert.IsTrue(gpuDevice);
-            Assert.IsFalse(gpuClaim);
+            Assert.IsTrue(!gpuClaim || AllowClaimTeardown);
             Record("destroyGpu");
+            gpuClaim = false;
             gpuDevice = false;
         }
 

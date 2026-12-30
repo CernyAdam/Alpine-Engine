@@ -52,6 +52,7 @@ internal sealed class DesktopWindowHost(
             var triangle = renderer?.Triangle;
             var cube = renderer?.Cube;
             var material = renderer?.Material;
+            var recovery = material?.Recovery;
             string? graphicsFailure = null;
             var diagnostics = new RuntimeDiagnostics(RuntimeHostKind.Desktop, sink: runtimeSink);
             var video = new Stage(
@@ -91,9 +92,8 @@ internal sealed class DesktopWindowHost(
                     }),
                     () => RunStage("destroyGpuDevice", () =>
                     {
-                        gpuProbe.DestroyDevice();
-                        renderer?.Retire(FrameResourceKind.WindowClaim);
-                        renderer?.Retire(FrameResourceKind.Device);
+                        if (gpuProbe.OwnsDevice)
+                            DestroyGpu();
                     })),
                 new Stage(() => RunStage("claimGpuWindow", () =>
                     {
@@ -150,12 +150,14 @@ internal sealed class DesktopWindowHost(
                 try
                 {
                     var initial = Observe(null);
+                    if (recovery is not null && !cancellation.IsCancellationRequested)
+                        InspectRecoveryDevice();
                     if (gpuProbe is null || renderer is not null)
                     {
                         reason = Pump(host, initial, smokeMilliseconds, cancellation, Observe,
                             diagnostics.OperationId, cycle, inputDiagnostics, consumeAction, renderer,
                             gpuProbe is null ? null : gpuProbe.InspectSwapchain,
-                            error => finishFailure = error);
+                            error => finishFailure = error, recovery is null ? null : RecoverGpu);
                     }
                     else
                     {
@@ -175,7 +177,10 @@ internal sealed class DesktopWindowHost(
 
             var pumpExit = host.ExitCode == 0 ? reason : WindowExitReason.Failed;
             var readbackPendingAtStop = triangle?.ReadbackPending ?? false;
+            var shutdownStarted = timeProvider.GetTimestamp();
             host.Stop();
+            if (recovery is not null)
+                recovery.ShutdownMilliseconds = timeProvider.GetElapsedTime(shutdownStarted).TotalMilliseconds;
             if (host.ExitCode != 0)
                 reason = WindowExitReason.Failed;
 
@@ -348,6 +353,81 @@ internal sealed class DesktopWindowHost(
             if (reason != WindowExitReason.TimedOut)
                 break;
 
+            void DestroyGpu()
+            {
+                var generation = renderer?.DeviceGeneration ?? 0;
+                gpuProbe!.DestroyDevice();
+                renderer?.Retire(FrameResourceKind.WindowClaim);
+                renderer?.DeviceDestroyed(generation);
+            }
+
+            void InspectRecoveryDevice()
+            {
+                gpuProbe!.InspectSwapchain();
+                var required = gpuProbe.Request.ShaderFormats.HasFlag(GpuShaderFormats.Dxil) ? "DXIL" : "MSL";
+                var supported = gpuProbe.DeviceInfo!.ShaderFormats.Split(',', StringSplitOptions.TrimEntries);
+                if (!supported.Contains(required, StringComparer.OrdinalIgnoreCase) ||
+                    gpuProbe.Swapchain!.Format is not ("B8G8R8A8Unorm" or "R8G8B8A8Unorm"))
+                    throw new WindowPlatformException("checkRecoveryFormats",
+                        $"The {gpuProbe.Request.Driver} device must support {required} and a linear UNORM swapchain.");
+                recovery!.RecordDevice(renderer!.DeviceGeneration, gpuProbe);
+            }
+
+            void RecoverGpu()
+            {
+                try
+                {
+                    var lossStarted = timeProvider.GetTimestamp();
+                    try
+                    {
+                        try
+                        {
+                            renderer!.Drain(error => RecordFailure("discardLostFrames", error), deviceLost: true);
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                material!.Release();
+                            }
+                            finally
+                            {
+                                // SDL releases the remaining swapchain claim during destruction.
+                                renderer!.DeferClaimToDeviceTeardown();
+                                DestroyGpu();
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        recovery!.LossTeardownMilliseconds = timeProvider.GetElapsedTime(lossStarted).TotalMilliseconds;
+                    }
+
+                    if (cancellation.IsCancellationRequested)
+                        return;
+                    recovery!.BeginRecreation();
+                    gpuProbe!.CreateDevice();
+                    renderer!.Register(FrameResourceKind.Device);
+                    if (recovery.Exercise == RecoveryExercise.FailRecreation)
+                        throw new WindowPlatformException("injectRecreationFailure", "Injected failure after creating the replacement device.");
+                    gpuProbe.ClaimWindow(cancellation);
+                    if (!gpuProbe.OwnsClaim)
+                        return;
+                    renderer.Register(FrameResourceKind.WindowClaim);
+                    InspectRecoveryDevice();
+                    material!.Rebuild();
+                    renderer.Start();
+                    host.Clock.RebaseWallTime();
+                }
+                catch (Exception exception)
+                {
+                    recovery!.RequireRestart();
+                    var detail = exception is WindowPlatformException native ? native.Message : exception.GetType().Name;
+                    throw new WindowPlatformException("restartRequired",
+                        $"GPU recovery failed on {gpuProbe!.Request.Driver}. Restart Alpine Desktop. {detail}");
+                }
+            }
+
             void RunStage(string stage, Action action)
             {
                 try
@@ -417,7 +497,7 @@ internal sealed class DesktopWindowHost(
     private WindowExitReason Pump(RuntimeHost host, WindowState initial, int? smokeMilliseconds,
         CancellationToken cancellation, Func<WindowChanged, WindowState> observe, Guid operationId, int cycle,
         bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopClearRenderer? renderer,
-        Action? refreshFormat, Action<Exception> finishFailed)
+        Action? refreshFormat, Action<Exception> finishFailed, Action? recoverGpu)
     {
         var started = timeProvider.GetTimestamp();
         var transform = new WindowPointerTransform(initial);
@@ -504,6 +584,8 @@ internal sealed class DesktopWindowHost(
                     if (renderer.Material is { } materialSession)
                         materialSession.SimulationTick = host.CompletedTicks;
                     renderer.Render(transform.Surface, suspended, readSurface, refreshFormat!, cancellation, finishFailed);
+                    if (renderer.Material?.Recovery?.LossRequested == true)
+                        recoverGpu!();
                     if (cancellation.IsCancellationRequested)
                         break;
                     if (renderer.FrameLimit == renderer.Attempts || renderer.Material?.CaptureSequenceSubmitted == true)

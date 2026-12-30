@@ -11,7 +11,8 @@ const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <
     "--triangle-reload <fixture-directory> | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
     "--material-probe [--shader-dir <target-directory>] [--exercise <flipped-texture|wrong-gamma|close-during-upload>] | " +
     "(--chair | --chair-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] [--exercise wrong-anchor] | " +
-    "(--hillside | --hillside-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] | " +
+    "(--hillside | --hillside-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] " +
+    "[--exercise <close-during-upload|recover-during-upload|fail-recreation> (probe only)] | " +
     "--hillside-stress [--shader-dir <target-directory>] | --diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -41,6 +42,7 @@ HillsideMode? hillside = args.FirstOrDefault() switch
 string? shaderDirectory = null;
 string? bundle = null;
 var wrongAnchor = false;
+var recovery = RecoveryExercise.None;
 if (chair || hillside.HasValue)
 {
     for (var i = 1; i < args.Length; i += 2)
@@ -52,6 +54,17 @@ if (chair || hillside.HasValue)
             case "--chair-bundle" when bundle is null && hillside != HillsideMode.Stress: bundle = args[i + 1]; break;
             case "--shader-dir" when shaderDirectory is null: shaderDirectory = args[i + 1]; break;
             case "--exercise" when chairProbe && !wrongAnchor && args[i + 1] == "wrong-anchor": wrongAnchor = true; break;
+            case "--exercise" when hillside == HillsideMode.Capture && recovery == RecoveryExercise.None:
+                recovery = args[i + 1] switch
+                {
+                    "close-during-upload" => RecoveryExercise.CloseDuringUpload,
+                    "recover-during-upload" => RecoveryExercise.RecoverDuringUpload,
+                    "fail-recreation" => RecoveryExercise.FailRecreation,
+                    _ => RecoveryExercise.None
+                };
+                if (recovery == RecoveryExercise.None)
+                    return InvalidSceneOptions();
+                break;
             default: return InvalidSceneOptions();
         }
     }
@@ -136,7 +149,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = hillside == HillsideMode.Stress ? "hillsideStressSummary" : hillside.HasValue ? "hillsideSummary" : chair ? "chairSummary" : material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
+                @event = recovery != RecoveryExercise.None ? "uploadRecoverySummary" : hillside == HillsideMode.Stress ? "hillsideStressSummary" : hillside.HasValue ? "hillsideSummary" : chair ? "chairSummary" : material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -148,7 +161,7 @@ try
         if (hillside is { } mode)
         {
             var probe = new HillsideProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                bundle ?? ChairAsset.DefaultPath, mode);
+                bundle ?? ChairAsset.DefaultPath, mode, recovery);
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System,
                 mode == HillsideMode.Preview ? null : MaterialSession.FrameLimit, material: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;

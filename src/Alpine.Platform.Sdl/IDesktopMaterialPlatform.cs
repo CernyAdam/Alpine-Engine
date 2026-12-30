@@ -12,6 +12,7 @@ public interface IDesktopMaterialPlatform : IDesktopTrianglePlatform
     nint CreateMaterialSampler(GpuTextureSampler sampler);
     nint CreateMaterialUpload(byte[] bytes);
     void ReleaseMaterialSampler(nint sampler);
+    void RecordMaterialTextureUpload(GpuCommands commands, GpuMaterialTextureUpload upload);
     void RecordMaterial(GpuCommands commands, Func<GpuMaterialFrame> prepare, out GpuDrawable? acquired);
 }
 

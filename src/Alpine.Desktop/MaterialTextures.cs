@@ -6,7 +6,7 @@ namespace Alpine.Desktop;
 // One slot owns the published revision and at most one candidate. A native handle can
 // remain in use after replacement because each drawn frame holds its own reference.
 internal sealed class MaterialTextureSlot(
-    IDesktopMaterialPlatform platform, FrameResourceLedger ledger, string name, GpuTextureEncoding encoding)
+    IDesktopMaterialPlatform platform, FrameResourceLedger ledger, string name, GpuTextureEncoding encoding, long deviceGeneration = 0)
 {
     private Revision? active;
     private bool closed;
@@ -19,18 +19,16 @@ internal sealed class MaterialTextureSlot(
 
     public GpuMaterialTextureUpload Stage(DesktopClearRenderer.FrameContext frame, GpuTextureData data)
     {
+        RequireGeneration(frame);
         if (closed || Pending)
             throw new InvalidOperationException($"Texture {name} is closed or already uploading.");
         if (data.Encoding != encoding)
             throw new ArgumentException($"Texture {name} requires {encoding} RGBA8 data.", nameof(data));
 
         var texture = platform.CreateMaterialTexture(data);
-        var label = ledger.Create(FrameResourceKind.SampledTexture, ++nextRevision, name);
-        var candidate = new Revision(nextRevision, texture, () =>
-        {
-            platform.ReleaseTriangleTarget(texture);
-            ledger.Retire(label);
-        });
+        var label = ledger.Create(FrameResourceKind.SampledTexture, deviceGeneration, name);
+        var candidate = new Revision(++nextRevision, texture, defer =>
+            ledger.Release(label, () => platform.ReleaseTriangleTarget(texture), gpuMayStillUse: defer));
         nint upload;
         try
         {
@@ -54,13 +52,30 @@ internal sealed class MaterialTextureSlot(
                 old?.Release();
             }
             else
-                candidate.Release();
+                candidate.Release(defer: !completed);
         });
         return new(texture, upload, data);
     }
 
-    public nint Reference(DesktopClearRenderer.FrameContext frame) =>
-        (active ?? throw new InvalidOperationException($"Texture {name} has no completed upload.")).Reference(frame);
+    public nint Reference(DesktopClearRenderer.FrameContext frame)
+    {
+        RequireGeneration(frame);
+        return (active ?? throw new InvalidOperationException($"Texture {name} has no completed upload.")).Reference(frame);
+    }
+
+    private void RequireGeneration(DesktopClearRenderer.FrameContext frame)
+    {
+        if (frame.Generation != deviceGeneration || !ledger.CanUse(frame.Label))
+            throw new InvalidOperationException($"Texture {name} used an invalid device generation.");
+    }
+
+    public void Reopen(long generation)
+    {
+        if (!closed || Pending || generation == deviceGeneration)
+            throw new InvalidOperationException($"Texture {name} cannot be reopened.");
+        deviceGeneration = generation;
+        closed = false;
+    }
 
     public void Close()
     {
@@ -69,7 +84,7 @@ internal sealed class MaterialTextureSlot(
         active = null;
     }
 
-    private sealed class Revision(long number, nint handle, Action release)
+    private sealed class Revision(long number, nint handle, Action<bool> release)
     {
         private int references = 1;
         public long Number => number;
@@ -77,14 +92,14 @@ internal sealed class MaterialTextureSlot(
         public nint Reference(DesktopClearRenderer.FrameContext frame)
         {
             references++;
-            frame.TrackTransient(Release, FrameResourceKind.TextureReference);
+            frame.TrackTransient(() => Release(), FrameResourceKind.TextureReference);
             return handle;
         }
 
-        public void Release()
+        public void Release(bool defer = false)
         {
             if (--references == 0)
-                release();
+                release(defer);
         }
     }
 }

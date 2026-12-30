@@ -16,6 +16,7 @@ internal sealed class DesktopClearRenderer(
     private readonly FrameContext[] contexts = new FrameContext[FramesInFlight];
     private readonly Queue<FrameContext> pending = new(FramesInFlight);
     private int nextContext;
+    private bool running;
     private bool surfaceDirty = true;
     private bool restorePending;
 
@@ -44,13 +45,22 @@ internal sealed class DesktopClearRenderer(
     public int DrainWaits { get; private set; }
     public int IdleWaits { get; private set; }
     public double WaitMilliseconds { get; private set; }
+    public int Submissions { get; private set; }
+    public int RejectedStaleSubmissions { get; private set; }
+    public int RejectedStaleCompletions { get; private set; }
+    public int InvalidSubmissions { get; private set; }
     public bool BackOff { get; private set; }
     public FrameResourceCounts[] ResourceCounts => ledger.Counts;
     public FrameResourceLabel[] Outstanding => ledger.Outstanding;
 
     public void Register(FrameResourceKind kind)
     {
-        var generation = kind == FrameResourceKind.Device ? Interlocked.Increment(ref nextDeviceGeneration) : 1;
+        var generation = kind switch
+        {
+            FrameResourceKind.Device => Interlocked.Increment(ref nextDeviceGeneration),
+            FrameResourceKind.WindowClaim => DeviceGeneration,
+            _ => 1
+        };
         sessionResources.Add(kind, ledger.Create(kind, generation, "desktop"));
     }
 
@@ -60,11 +70,27 @@ internal sealed class DesktopClearRenderer(
             ledger.Retire(label);
     }
 
+    public void DeferClaimToDeviceTeardown()
+    {
+        if (sessionResources.Remove(FrameResourceKind.WindowClaim, out var label))
+            ledger.DeferToDeviceTeardown(label);
+    }
+
+    public void DeviceDestroyed(long generation)
+    {
+        ledger.DeviceDestroyed(generation);
+        Retire(FrameResourceKind.Device);
+    }
+
     public void Start()
     {
         platform.SetFramesInFlight(FramesInFlight);
         for (var index = 0; index < contexts.Length; index++)
-            contexts[index] = new FrameContext(ledger, index);
+            contexts[index] = new FrameContext(ledger, index, DeviceGeneration);
+        nextContext = 0;
+        surfaceDirty = true;
+        BackOff = false;
+        running = true;
     }
 
     public void WindowChanged(WindowEvent change)
@@ -95,10 +121,13 @@ internal sealed class DesktopClearRenderer(
     public void Render(WindowState state, bool suspended, Func<WindowState> readSurface, Action refreshFormat,
         CancellationToken cancellation, Action<Exception> finishFailed)
     {
+        if (!running || material?.Recovery?.CloseRequested == true)
+            return;
+
         while (pending.TryPeek(out var oldest) && oldest.Fence is { } fence && platform.IsComplete(fence))
         {
             pending.Dequeue();
-            oldest.Retire(platform, safeToRelease: true);
+            Complete(oldest.Slot, oldest.Submission);
         }
 
         if (cancellation.IsCancellationRequested)
@@ -129,7 +158,7 @@ internal sealed class DesktopClearRenderer(
             var oldest = pending.Peek();
             WaitFor(oldest);
             pending.Dequeue();
-            oldest.Retire(platform, safeToRelease: true);
+            Complete(oldest.Slot, oldest.Submission);
             if (cancellation.IsCancellationRequested)
                 return;
         }
@@ -150,10 +179,15 @@ internal sealed class DesktopClearRenderer(
         var context = contexts[nextContext];
         var commandLabel = context.Begin();
         GpuDrawable? acquired = null;
+        var uploadOnly = material?.Recovery?.UploadQueued == true;
         ExceptionDispatchInfo? failure = null;
         try
         {
-            if (material is not null)
+            if (uploadOnly)
+            {
+                material!.RecordRecoveryUpload(context, commands);
+            }
+            else if (material is not null)
             {
                 material.Record(context, commands, new(Attempts, DeviceGeneration), out acquired);
             }
@@ -181,15 +215,19 @@ internal sealed class DesktopClearRenderer(
         {
             // SDL requires submission once a texture is acquired. Work recorded without
             // a drawable also needs a fence. An empty buffer can be cancelled.
-            if (acquired.HasValue || (recordWork is not null && failure is null))
+            if (acquired.HasValue || (failure is null && (uploadOnly || recordWork is not null)))
             {
                 nextContext = (nextContext + 1) % contexts.Length;
                 pending.Enqueue(context);
-                context.SetFence(platform.Submit(commands), readbacksValid: failure is null);
+                if (!TrySubmit(commandLabel, commands, out var submittedFence))
+                    throw new InvalidOperationException("Command buffer belongs to a stale device generation.");
+                context.SetFence(submittedFence, readbacksValid: failure is null);
                 if (failure is null)
                 {
                     triangle?.AfterSubmit();
                     material?.AfterSubmit();
+                    if (material?.Recovery is { } recovery)
+                        recovery.AfterSubmit(this, platform, context, commands, material.QueueClose);
                 }
             }
             else
@@ -216,6 +254,8 @@ internal sealed class DesktopClearRenderer(
             ledger.Retire(commandLabel);
         }
         failure?.Throw();
+        if (uploadOnly)
+            return;
 
         BackOff = !acquired.HasValue || !acquired.Value.HasArea;
         if (BackOff)
@@ -239,15 +279,64 @@ internal sealed class DesktopClearRenderer(
         }
     }
 
-    public void Drain(Action<Exception> cleanupFailed)
+    internal bool TrySubmit(FrameResourceLabel commandsLabel, GpuCommands commands, out GpuFence fence)
     {
-        material?.BeginClose();
+        fence = default;
+        if (commandsLabel.Kind != FrameResourceKind.Commands || commandsLabel.Generation != DeviceGeneration ||
+            !ledger.CanUse(commandsLabel))
+        {
+            RejectedStaleSubmissions++;
+            return false;
+        }
+
+        Submissions++;
+        try
+        {
+            fence = platform.Submit(commands);
+            return true;
+        }
+        catch
+        {
+            // Any failed submission reaching the platform fails the recovery evidence.
+            InvalidSubmissions++;
+            throw;
+        }
+    }
+
+    internal bool Complete(int slot, FrameResourceLabel submission)
+    {
+        var current = contexts[slot];
+        if (!running || !ledger.CanUse(current.Label) || current.Submission != submission || !current.Fence.HasValue)
+        {
+            RejectedStaleCompletions++;
+            return false;
+        }
+
+        current.Retire(platform, safeToRelease: true);
+        return true;
+    }
+
+    public void Drain(Action<Exception> cleanupFailed, bool deviceLost = false)
+    {
+        if (!running)
+            return;
+        running = false;
+        if (deviceLost)
+            ledger.Invalidate(DeviceGeneration);
         ExceptionDispatchInfo? failure = null;
         var deviceIdle = false;
+        try
+        {
+            material?.BeginClose();
+        }
+        catch (Exception exception)
+        {
+            Record(exception);
+        }
         while (pending.TryDequeue(out var context))
         {
-            var safeToRelease = deviceIdle;
-            var allowReadbacks = true;
+            var safeToRelease = deviceLost || deviceIdle;
+            var allowReadbacks = !deviceLost;
             if ((triangle is not null || cube is not null || material is not null) &&
                 (triangle?.TimedOut == true || cube?.TimedOut == true || material?.TimedOut == true || !context.Fence.HasValue))
             {
@@ -292,7 +381,7 @@ internal sealed class DesktopClearRenderer(
                 }
             }
 
-            context.Retire(platform, safeToRelease, Record, allowReadbacks);
+            context.Retire(platform, safeToRelease, Record, allowReadbacks, deviceLost);
         }
 
         foreach (var context in contexts)
@@ -345,44 +434,47 @@ internal sealed class DesktopClearRenderer(
         }
     }
 
-    internal sealed class FrameContext(FrameResourceLedger ledger, int slot)
+    internal sealed class FrameContext(FrameResourceLedger ledger, int slot, long deviceGeneration = 0)
     {
         private readonly string owner = $"frameContext[{slot}]";
         private readonly List<(FrameResourceLabel Label, Action Release)> transients = [];
         private readonly List<Action<bool>> completions = [];
         private readonly List<(FrameResourceLabel Label, Action<bool> Finish)> readbacks = [];
-        private long generation;
         private FrameResourceLabel fenceLabel;
         private bool readbacksValid;
 
-        public FrameResourceLabel Label { get; } = ledger.Create(FrameResourceKind.FrameContext, 1, $"frameContext[{slot}]");
+        public int Slot => slot;
+        public long Generation => deviceGeneration;
+        public FrameResourceLabel Label { get; } = ledger.Create(FrameResourceKind.FrameContext, deviceGeneration, $"frameContext[{slot}]");
+        public FrameResourceLabel Submission { get; private set; }
         public GpuFence? Fence { get; private set; }
+        public long FenceId => fenceLabel.Id;
 
         public double FenceWaitMilliseconds { get; set; }
 
         public FrameResourceLabel Begin()
         {
             FenceWaitMilliseconds = 0;
-            return ledger.Create(FrameResourceKind.Commands, ++generation, owner);
+            return Submission = ledger.Create(FrameResourceKind.Commands, deviceGeneration, owner);
         }
 
         public void TrackTransient(Action release, FrameResourceKind kind = FrameResourceKind.Transient) =>
-            transients.Add((ledger.Create(kind, generation, owner), release));
+            transients.Add((ledger.Create(kind, deviceGeneration, owner), release));
 
         public void TrackCompletion(Action<bool> finish) => completions.Add(finish);
 
         public void TrackReadback(Action<bool> finish) =>
-            readbacks.Add((ledger.Create(FrameResourceKind.Readback, generation, owner), finish));
+            readbacks.Add((ledger.Create(FrameResourceKind.Readback, deviceGeneration, owner), finish));
 
         public void SetFence(GpuFence fence, bool readbacksValid)
         {
             Fence = fence;
-            fenceLabel = ledger.Create(FrameResourceKind.Fence, generation, owner);
+            fenceLabel = ledger.Create(FrameResourceKind.Fence, deviceGeneration, owner);
             this.readbacksValid = readbacksValid;
         }
 
         public void Retire(IDesktopFramePlatform platform, bool safeToRelease, Action<Exception>? cleanupFailed = null,
-            bool allowReadbacks = true)
+            bool allowReadbacks = true, bool deviceLost = false)
         {
             ExceptionDispatchInfo? failure = null;
             if (safeToRelease)
@@ -426,8 +518,7 @@ internal sealed class DesktopClearRenderer(
                 Fence = null;
                 try
                 {
-                    platform.ReleaseFence(fence);
-                    ledger.Retire(fenceLabel);
+                    ledger.Release(fenceLabel, () => platform.ReleaseFence(fence), gpuMayStillUse: deviceLost);
                 }
                 catch (Exception exception)
                 {
@@ -441,8 +532,8 @@ internal sealed class DesktopClearRenderer(
             {
                 try
                 {
-                    release();
-                    ledger.Retire(label);
+                    ledger.Release(label, release, gpuMayStillUse: deviceLost &&
+                        label.Kind is FrameResourceKind.UploadBuffer or FrameResourceKind.DownloadBuffer or FrameResourceKind.InstanceBuffer);
                 }
                 catch (Exception exception)
                 {

@@ -261,6 +261,7 @@ public sealed partial class DesktopWindowHostTests
     private sealed partial class FakePlatform : IDesktopMaterialPlatform
     {
         public bool FailMaterialStaging { get; set; }
+        public int RecoveryUploadCommand { get; private set; }
         public nint CreateMaterialTexture(GpuTextureData data)
         {
             cubeMode = true;
@@ -275,10 +276,27 @@ public sealed partial class DesktopWindowHostTests
         }
 
         public nint CreateMaterialPipeline(nint vertex, nint fragment, bool doubleSided, bool mirrored, bool instanced = false) =>
-            throw new NotSupportedException();
-        public nint CreateMaterialSampler(GpuTextureSampler sampler) => throw new NotSupportedException();
-        public void ReleaseMaterialSampler(nint sampler) => throw new NotSupportedException();
-        public void RecordMaterial(GpuCommands commands, Func<GpuMaterialFrame> prepare, out GpuDrawable? acquired) =>
-            throw new NotSupportedException();
+            ++cubeResource;
+
+        public nint CreateMaterialSampler(GpuTextureSampler sampler) => ++cubeResource;
+        public void ReleaseMaterialSampler(nint sampler) => Record($"releaseMaterialSampler:{sampler}");
+
+        public void RecordMaterialTextureUpload(GpuCommands commands, GpuMaterialTextureUpload upload)
+        {
+            Assert.AreEqual(activeCommand, (int)commands.Handle);
+            Assert.IsFalse(hasTexture);
+            Assert.AreNotEqual(0, upload.Staging);
+            RecoveryUploadCommand = activeCommand;
+        }
+
+        public void RecordMaterial(GpuCommands commands, Func<GpuMaterialFrame> prepare, out GpuDrawable? acquired)
+        {
+            Assert.AreEqual(activeCommand, (int)commands.Handle);
+            hasTexture = true;
+            acquired = new((uint)State.DrawableWidth, (uint)State.DrawableHeight);
+            var frame = prepare();
+            if (frame.Download != 0)
+                downloadFrame = activeCommand;
+        }
     }
 }
