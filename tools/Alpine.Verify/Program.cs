@@ -25,12 +25,12 @@ if (!File.Exists(Solution) || !File.Exists("global.json"))
 }
 
 var desktopCheck = args is ["--desktop", "window" or "cycles" or "input"] ? args[1] : null;
-var requiredTarget = args is ["--require-target", "osx-arm64" or "win-x64"] ? args[1] : null;
-var offlineCache = args is ["--offline-cache", var cache] && Directory.Exists(cache) ? Path.GetFullPath(cache) : null;
-if (args.Length != 0 && desktopCheck is null && requiredTarget is null &&
-    offlineCache is null)
+var requiredTarget = args is ["--require-target", "osx-arm64" or "win-x64", ..] ? args[1] : null;
+var cacheArgs = requiredTarget is null ? args : args[2..];
+var offlineCache = cacheArgs is ["--offline-cache", var cache] && Directory.Exists(cache) ? Path.GetFullPath(cache) : null;
+if (desktopCheck is null && cacheArgs.Length != 0 && offlineCache is null)
 {
-    Console.Error.WriteLine("dotnet run --project tools/Alpine.Verify --configuration Release -- [--require-target osx-arm64|win-x64 | --offline-cache <directory> | --desktop window|cycles|input]");
+    Console.Error.WriteLine("dotnet run --project tools/Alpine.Verify --configuration Release -- [--require-target osx-arm64|win-x64] [--offline-cache <directory>] | --desktop window|cycles|input");
     return 2;
 }
 
@@ -164,6 +164,7 @@ async Task VerifyAutomation()
         var executed = 0;
         var passed = 0;
         var failed = 0;
+        var passedByClass = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var report in reports)
         {
             var run = XDocument.Load(report).Root!;
@@ -174,10 +175,18 @@ async Task VerifyAutomation()
             executed += (int)counters.Attribute("executed")!;
             passed += (int)counters.Attribute("passed")!;
             failed += (int)counters.Attribute("failed")!;
+            var classes = run.Descendants(ns + "UnitTest").ToDictionary(
+                test => (string)test.Attribute("id")!,
+                test => (string?)test.Element(ns + "TestMethod")?.Attribute("className"),
+                StringComparer.Ordinal);
             foreach (var test in run.Descendants(ns + "UnitTestResult").Where(test => (string?)test.Attribute("outcome") == "Passed"))
+            {
                 dependencyPasses.Add((string)test.Attribute("testName")!);
+                if (classes.TryGetValue((string)test.Attribute("testId")!, out var name) && name is not null)
+                    passedByClass[name] = passedByClass.GetValueOrDefault(name) + 1;
+            }
         }
-        step.Evidence = new { total, executed, passed, failed, skipped = total - executed };
+        step.Evidence = new { total, executed, passed, failed, skipped = total - executed, passedByClass };
         if (result.ExitCode != 0)
             throw new CheckFailed(total == 0 ? "testCommandFailedWithoutResults" : "subcommandFailed", result.ExitCode);
         Require(total > 0 && executed > 0 && passed > 0, "noTestsRan");

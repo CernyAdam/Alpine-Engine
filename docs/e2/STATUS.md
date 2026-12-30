@@ -16,7 +16,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-10 | Passed | Two Apple M3 Metal runs matched all eight captures, sampled regions and workload counters. The separate 10,000-transform grid used 80 indexed draws. 122 managed tests passed. Native Direct3D 12 remains pending. [Run guide](hillside.md) |
 | E2-11 | Passed | Apple M3 Metal observed close and simulated loss with an unsignaled upload fence. One recreation matched all 16 sampled regions and the original frame byte for byte. Zero invalid submissions or outstanding owners. 125 managed tests passed. Native Direct3D 12 remains pending. |
 | E2-12 | Passed | Self-contained Desktop and Headless packages built for both RIDs. Native offline Apple M3 rehearsal passed 22 checks, including E1 replay, A03–A05, hillside and dependency controls. 125 managed tests passed. Native Windows and real clean-host launches remain pending. [Package guide](package.md) |
-| E2-13 | Pending | Automated and interactive verification |
+| E2-13 | Passed | 125 managed tests, both target packages and 22 automated Metal checks passed. Physical Windows, clean-host launches and hands-on observations remain for E2-14. [Verification guide](VERIFY.md) |
 | E2-14-Mac | Pending | Native osx-arm64 · Metal |
 | E2-14-Win | Pending | Native win-x64 · Direct3D 12 |
 | E2-15 | Pending | Graphics acceptance and binding decision |
@@ -503,3 +503,66 @@ Append a dated entry for each run below.
 - The macOS rehearsal exited 0 with all 22 checks passing. Package copy and inventory verification took 1.335 s. Process-cold and immediately repeated wall times were 1,526 ms and 471 ms for Headless replay, and 1,787 ms and 973 ms for the GPU probe. The files had already been copied and hashed. The replay matched reference SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` in stdout and in the written report. No SDL, display, graphics or audio initializers appeared. Runtime diagnostics matched `.NET 10.0.16` and SDL `3.4.20`. Both probe runs selected actual `metal` on Apple M3 with MSL/MetalLib and `B8G8R8A8Unorm`. SDL GPU debug mode was enabled and native validation availability was unreported. The probe operation IDs were `3e55c653-62f6-495d-83e8-ea83ae296fb5` and `3f6fe6e1-f7d7-4ff8-8ebd-d180164d5938`.
 - Packaged triangle, A03 cube, sphere and chair, and A04 shader rejection and replacement passed. The A03 wrong-anchor control failed only the Grip witnesses and returned 1 as expected. Both hillside runs matched all eight captures and sampled regions. The stress case produced 80 draws across 10,000 visible transforms. A05 observed the unsignaled upload on close and simulated loss, and the recovered generation matched all original samples and full RGBA SHA-256 `23cc7090289ff4cedd1bc0e1198813269b81df3326af4476f20f98df369c5218`. Recovery rejected one stale submission and one stale completion, with zero invalid submissions or outstanding owners. Failed recreation returned 1 and reported restart required. The four disposable dependency controls returned 1 and identified missing cooked shaders, the wrong target in `current.json`, a chair image digest mismatch and `nativeLoadFailed` for missing SDL. The exact apphost arguments, timings, exit codes, captures, operation IDs and summaries are in `artifacts/e2-12/rehearsals/25b631372f704cf29d77a18e38ae8dce/`.
 - This run supplies macOS development-machine offline isolation and Windows cross-publish evidence. Physical Windows x64 apphost loading, redistributable resolution, Direct3D 12 and packaged A03–A05 and hillside remain pending. Offline launch on a separate clean native host remains pending for both RIDs. E2-14 also needs hands-on resize, minimize, restore, close and reopen evidence. Next action is [E2-13 · Automate graphics verification and evidence collection](prompts/13-automation.md).
+
+### E2-13 · 2026-12-30
+
+- Started from a clean working tree at `15b8159cb5db2444ef80506897075ae9a32d606a` in a checkout with spaces. Verified the E2-12 package builder, native inventory and rehearsal entry points. Ran with Python 3.13.7, macOS 27.3.1 (26C91), native Arm64 OS and process, .NET SDK 10.0.405, .NET runtime 10.0.16 and SDL 3.4.20. The E1 audit still needs the physical Windows x64 automation and A01/A02 evidence.
+- Added `tools/Alpine.E2Verify/{run,evidence,process,controls}.py` and [the verification guide](VERIFY.md). The display-free command reuses E1 restore, build, discovery, dependency checks, isolated package consumption and replay. Updated `tools/Alpine.Verify/Program.cs` to report executed passes by test class from the existing TRX and accept the target together with the offline cache option. Updated `tools/Alpine.Package/build.py` to reuse its input digests for freshness checks and normalize validator source across checkouts. Added `src/Alpine.Desktop/DesktopResizeProbe.cs` and extended `src/Alpine.Desktop/Program.cs`, `src/Alpine.Desktop/DesktopWindowHost.cs` and `src/Alpine.Platform.Sdl/SdlDesktopWindow.cs` with the opt-in native resize, minimize and restore probe. E1 entry points and the hosted Windows workflow remain available.
+- Ran every [baseline command](#recording-a-run) with exit 0. Release build had zero warnings and errors. VSTest discovered and passed 125 tests with zero failures and skips. The replay matched reference SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` and final state fingerprint `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The private baseline log is `artifacts/e2-verify/e2-13-baseline-final.log`. The first dev builds caught a drawable size type mismatch, an overly broad offline feed override in the clean suite and a bundle digest requirement on the procedural stress fixture. The corrected runs are recorded below.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  git diff --check
+  python3 tools/Alpine.E2Verify/run.py
+  python3 tools/Alpine.E2Verify/run.py default --target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  python3 tools/Alpine.E2Verify/run.py clean --target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  python3 tools/Alpine.E2Verify/run.py controls
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName=Alpine.Tests.E2DisposableNoSuchTest' --logger trx --results-directory artifacts/e2-verify/e2-13-zero-tests -- RunConfiguration.TreatNoTestsAsError=true
+  ```
+
+- The negative VSTest command returned 1 with zero discovered tests. The six disposable controls observed child exit 19, exits 1 for zero test counts, missing capture, wrong backend and out-of-tolerance sample, and timeout exit 124 with the owned descendant terminated and an unrelated process alive. The controls suite exited 0.
+- Ran the following targeted cooks, publishes, native graphics verification and E2-12 rehearsal from the checkout. The package paths are repository-relative. Both packages used the same 90 normalized source records and the same chair bundle SHA-256 `86bcb27308471654cf5cd1463865d93227743fd296843e60ada54bfaa2ae5d9c`, with target-specific MSL and DXIL shader keys.
+
+  ```sh
+  dxc=artifacts/e2-03/toolchain/dxc-macos/MacOS/bin/dxc
+  cross=artifacts/e2-03/toolchain/spirv-cross-build/spirv-cross
+  python3 tools/Alpine.E2Verify/run.py shader --target osx-arm64 --dxc "$dxc" --spirv-cross "$cross"
+  python3 tools/Alpine.E2Verify/run.py shader --target win-x64 --dxc "$dxc"
+  python3 tools/Alpine.E2Verify/run.py rigid --validator artifacts/e2-08/package
+  python3 tools/Alpine.E2Verify/run.py package --target osx-arm64 --feed artifacts/e2-12/feed --dxc "$dxc" --spirv-cross "$cross"
+  python3 tools/Alpine.E2Verify/run.py package --target win-x64 --feed artifacts/e2-12/feed --dxc "$dxc"
+  mac_package=artifacts/e2-12/packages/osx-arm64/39d491db9feb4777aa8718f86d3b9fcf
+  win_package=artifacts/e2-12/packages/win-x64/200683004eb8446f865231897ec07732
+  python3 tools/Alpine.E2Verify/run.py native --target osx-arm64 --package "$mac_package"
+  python3 tools/Alpine.Package/rehearse.py "$mac_package" --other-target "$win_package" --deny-read "$(xcode-select -p)"
+  ```
+
+| Suite | Exit | Passed | Failed | Skipped | Run under `artifacts/e2-verify/` |
+|---|---:|---:|---:|---:|---|
+| Default, configured feeds | 0 | 11 | 0 | 31 | `355608c430d047688e480978c9007f78` |
+| Default, arm64 and offline | 0 | 11 | 0 | 31 | `8a5cc4f296874f44a98ef8f177fd06aa` |
+| Clean, arm64 and fresh offline cache | 0 | 12 | 0 | 30 | `4b1a00e6ac474f4587819a244aa99135` |
+| Disposable controls | 0 | 2 | 0 | 40 | `756792fac8a741df860a8d97839053b9` |
+| Shader, osx-arm64 | 0 | 2 | 0 | 40 | `ff3153ba3712448d92ed9dfef6a432b3` |
+| Shader, win-x64 | 0 | 2 | 0 | 40 | `b4d259f5b0314bbdb0acde6e7a58a183` |
+| GLB cook and Khronos validator | 0 | 3 | 0 | 39 | `bed4b283f52d4780bdf32ea1b6f11fac` |
+| Package, osx-arm64 | 0 | 2 | 0 | 40 | `b8ba7422c1ac47da8586570afecc1c05` |
+| Package, win-x64 cross-publish | 0 | 2 | 0 | 40 | `8d76ad3a9320446184915ba7fa8c8075` |
+| Native, osx-arm64 | 0 | 22 | 0 | 20 | `feb5cfcc5a0f4e8eb1ece1a06eda1c0e` |
+
+- Counts include the source check. The individual summaries name each skipped out-of-scope suite and E1 interactive mode. The Apple M3 native run used requested and actual `metal`, `B8G8R8A8Unorm`, SDL debug mode enabled and native validation availability unreported. Both standalone replays matched the reference. The 800 × 450 logical resize reached a 1600 × 900 drawable. The probe presented 88 of 90 attempts with two minimized skips, four resize events, one restore and a post-restore presentation. The triangle and all A03–A05 cases passed, including the expected exits of 1 for wrong anchor and failed recreation. A05 overlapped an unsignaled upload, recreated once and reproduced the original image, with zero invalid submissions or outstanding owners. Both hillside runs matched all eight captures and the stress case drew 10,000 visible transforms in 80 draws. The per-run redacted summary and its referenced captures enumerate operation IDs, expected and actual samples, counters, ownership, timing scope and relative file digests.
+- The E2-12 offline development-machine rehearsal exited 0 with 22 checks passed, including Arm64 diagnostics for both apphosts, the packaged replay, A03–A05, hillside and the four dependency controls. Its evidence is `artifacts/e2-12/rehearsals/27dda559839f4d8d87af35e58f7c24c1/`. Native Windows execution, both clean-host launches and both sets of hands-on observations remain open. Cross-target package inputs match. The native `pair` check awaits the physical Windows run.
+
+  ```powershell
+  py -3 tools/Alpine.E2Verify/run.py clean --target win-x64
+  $dxc = 'artifacts/e2-03/toolchain/dxc-windows/bin/x64/dxc.exe'
+  py -3 tools/Alpine.E2Verify/run.py package --target win-x64 --dxc $dxc --feed artifacts/e2-12/feed
+  $winPackage = 'artifacts/e2-12/packages/win-x64/<run>'
+  py -3 tools/Alpine.E2Verify/run.py native --target win-x64 --package $winPackage
+  ```
+
+- Next action is [E2-14 · Capture native graphics evidence](prompts/14-platform.md) on both reviewed physical hosts. Use the [hands-on and two-host checklist](VERIFY.md#hands-on-checks), retain both evidence directories for the audit, and run `pair` once they are available.

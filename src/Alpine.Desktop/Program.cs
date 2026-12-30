@@ -6,7 +6,7 @@ using Alpine.Platform.Sdl;
 using Alpine.Runtime;
 
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
-    "[--input-diagnostics] --render [--frames <1-60000>] | " +
+    "[--input-diagnostics] --render [--frames <1-60000>] | --resize-probe | " +
     "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
     "--triangle-reload " + DesktopPaths.ReloadUsage + " | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
     "--material-probe [--shader-dir <target-directory>] [--exercise <flipped-texture|wrong-gamma|close-during-upload>] | " +
@@ -25,6 +25,7 @@ if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"
     return RunDiagnostics(args.Length == 2);
 
 var gpuProbe = args is ["--gpu-probe"];
+var resizeProbe = args is ["--resize-probe"];
 var reload = args switch
 {
     ["--triangle-reload", var fixture] when !string.IsNullOrWhiteSpace(fixture) => fixture,
@@ -106,9 +107,9 @@ if (inputDiagnostics)
 
 int? smokeMilliseconds = null;
 int? frameLimit = null;
-var render = false;
+var render = resizeProbe;
 var cycles = 1;
-if (!gpuProbe && !triangle && !cube && !material && !chair && !hillside.HasValue && args.Length != 0)
+if (!gpuProbe && !resizeProbe && !triangle && !cube && !material && !chair && !hillside.HasValue && args.Length != 0)
 {
     if (args is ["--render"])
     {
@@ -202,8 +203,11 @@ try
         }
         if (render)
         {
-            var renderer = new DesktopClearRenderer(platform, TimeProvider.System, frameLimit);
-            return windowHost.RunRender(device, renderer, cancellation.Token, inputDiagnostics).ExitCode;
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System, resizeProbe ? 90 : frameLimit);
+            var resize = resizeProbe ? new DesktopResizeProbe(platform, renderer) : null;
+            var result = windowHost.RunRender(device, renderer, cancellation.Token, inputDiagnostics,
+                afterRender: resize is null ? null : resize.Advance);
+            return result.ExitCode == 0 && resize is { Completed: false } ? 1 : result.ExitCode;
         }
         return windowHost.RunGpuProbe(device, cancellation.Token).ExitCode;
     }

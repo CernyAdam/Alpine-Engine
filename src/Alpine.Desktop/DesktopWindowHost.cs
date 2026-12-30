@@ -30,12 +30,13 @@ internal sealed class DesktopWindowHost(
         Run(null, 1, cancellation, inputDiagnostics: false, consumeAction: null, gpuProbe: probe);
 
     public WindowRunReport RunRender(DesktopGpuProbe device, DesktopClearRenderer renderer,
-        CancellationToken cancellation, bool inputDiagnostics = false, Action<DesktopAction>? consumeAction = null) =>
-        Run(null, 1, cancellation, inputDiagnostics, consumeAction, device, renderer);
+        CancellationToken cancellation, bool inputDiagnostics = false, Action<DesktopAction>? consumeAction = null,
+        Action? afterRender = null) =>
+        Run(null, 1, cancellation, inputDiagnostics, consumeAction, device, renderer, afterRender);
 
     private WindowRunReport Run(int? smokeMilliseconds, int requestedCycles, CancellationToken cancellation,
         bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopGpuProbe? gpuProbe,
-        DesktopClearRenderer? renderer = null)
+        DesktopClearRenderer? renderer = null, Action? afterRender = null)
     {
         var started = timeProvider.GetTimestamp();
         var opened = 0;
@@ -157,7 +158,7 @@ internal sealed class DesktopWindowHost(
                         reason = Pump(host, initial, smokeMilliseconds, cancellation, Observe,
                             diagnostics.OperationId, cycle, inputDiagnostics, consumeAction, renderer,
                             gpuProbe is null ? null : gpuProbe.InspectSwapchain,
-                            error => finishFailure = error, recovery is null ? null : RecoverGpu);
+                            error => finishFailure = error, recovery is null ? null : RecoverGpu, afterRender);
                     }
                     else
                     {
@@ -497,7 +498,7 @@ internal sealed class DesktopWindowHost(
     private WindowExitReason Pump(RuntimeHost host, WindowState initial, int? smokeMilliseconds,
         CancellationToken cancellation, Func<WindowChanged, WindowState> observe, Guid operationId, int cycle,
         bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopClearRenderer? renderer,
-        Action? refreshFormat, Action<Exception> finishFailed, Action? recoverGpu)
+        Action? refreshFormat, Action<Exception> finishFailed, Action? recoverGpu, Action? afterRender)
     {
         var started = timeProvider.GetTimestamp();
         var transform = new WindowPointerTransform(initial);
@@ -584,6 +585,7 @@ internal sealed class DesktopWindowHost(
                     if (renderer.Material is { } materialSession)
                         materialSession.SimulationTick = host.CompletedTicks;
                     renderer.Render(transform.Surface, suspended, readSurface, refreshFormat!, cancellation, finishFailed);
+                    afterRender?.Invoke();
                     if (renderer.Material?.Recovery?.LossRequested == true)
                         recoverGpu!();
                     if (cancellation.IsCancellationRequested)

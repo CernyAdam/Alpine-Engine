@@ -62,6 +62,27 @@ public sealed partial class SdlDesktopWindow : IDesktopWindowPlatform
         window = 0;
     }
 
+    public void ResizeWindow(int width, int height)
+    {
+        RequireOwnerThread();
+        if (!SDL.SetWindowSize(window, width, height))
+            throw Failure("SDL_SetWindowSize");
+    }
+
+    public void MinimizeWindow()
+    {
+        RequireOwnerThread();
+        if (!SDL.MinimizeWindow(window))
+            throw Failure("SDL_MinimizeWindow");
+    }
+
+    public void RestoreWindow()
+    {
+        RequireOwnerThread();
+        if (!SDL.RestoreWindow(window))
+            throw Failure("SDL_RestoreWindow");
+    }
+
     public WindowState ReadWindowState()
     {
         RequireOwnerThread();

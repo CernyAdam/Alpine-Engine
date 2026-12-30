@@ -46,7 +46,7 @@ def file_record(path):
 
 def input_bytes(path):
     data = path.read_bytes()
-    if path.suffix in {".cs", ".csproj", ".props", ".json", ".py", ".hlsl", ".hlsli"}:
+    if path.suffix in {".cs", ".csproj", ".props", ".json", ".py", ".cjs", ".hlsl", ".hlsli"}:
         return data.replace(b"\r\n", b"\n")
     return data
 
@@ -67,7 +67,7 @@ def command(args, cwd=ROOT, env=None, log=None):
         subprocess.run(args, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=600)
 
 
-def snapshot(destination):
+def snapshot(destination=None):
     inputs = ["global.json", "Directory.Build.props", "Directory.Packages.props", "src", "shaders",
               "content/fixtures/chair", "tools/Alpine.Package/build.py", "tools/Alpine.Package/package.lock.json",
               "tools/Alpine.ShaderCook",
@@ -78,10 +78,12 @@ def snapshot(destination):
         path = ROOT / name
         require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(ROOT),
                 f"expected regular package input: {name}")
-        copy = destination / name
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        copy.write_bytes(input_bytes(path))
-        files[name] = file_record(copy)
+        data = input_bytes(path)
+        if destination is not None:
+            copy = destination / name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(data)
+        files[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     return files
 
 
