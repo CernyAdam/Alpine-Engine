@@ -17,7 +17,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-11 | Passed | Apple M3 Metal observed close and simulated loss with an unsignaled upload fence. One recreation matched all 16 sampled regions and the original frame byte for byte. Zero invalid submissions or outstanding owners. 125 managed tests passed. Native Direct3D 12 remains pending. |
 | E2-12 | Passed | Self-contained Desktop and Headless packages built for both RIDs. Native offline Apple M3 rehearsal passed 22 checks, including E1 replay, A03–A05, hillside and dependency controls. 125 managed tests passed. Native Windows and real clean-host launches remain pending. [Package guide](package.md) |
 | E2-13 | Passed | 125 managed tests, both target packages and 22 automated Metal checks passed. Physical Windows, clean-host launches and hands-on observations remain for E2-14. [Verification guide](VERIFY.md) |
-| E2-14-Mac | Pending | Native osx-arm64 · Metal |
+| E2-14-Mac | Blocked | Native Apple M3 Metal passed 22 automated checks and 22 offline rehearsal checks. Packaged presentation, resize, minimize, restore, close and reopen observed. Separate clean offline Mac launch pending. [macOS evidence](evidence/osx-arm64.md) |
 | E2-14-Win | Pending | Native win-x64 · Direct3D 12 |
 | E2-15 | Pending | Graphics acceptance and binding decision |
 
@@ -566,3 +566,10 @@ Append a dated entry for each run below.
   ```
 
 - Next action is [E2-14 · Capture native graphics evidence](prompts/14-platform.md) on both reviewed physical hosts. Use the [hands-on and two-host checklist](VERIFY.md#hands-on-checks), retain both evidence directories for the audit, and run `pair` once they are available.
+
+### E2-14-Mac · 2026-12-31
+
+- Verified clean revision `a54a14366cc476cd5c64566886632e3b0751d873` on 2026-12-30 through 2026-12-31 local. Physical Apple M3, macOS 27.3.1 (26C91), native Arm64 OS and apphosts, .NET SDK 10.0.405, .NET runtime 10.0.16 and SDL 3.4.20. The 125 normalized source records hashed to `9fa23a033b6f9e8a3062b642f1f5fb0216e2831ef4e75c1c55b37693ba6845bc`. The two fresh package inventories agreed on all 90 package source records. [Commands, locks and fixture hashes](evidence/osx-arm64.md#reviewed-inputs-and-host)
+- The default and empty-cache verification each passed 125 managed tests. The standalone Headless replay and both packaged repeats matched the reference bytes. The deterministic shader and chair cooks, Mac package, six disposable controls and 100-cycle Cocoa lifecycle test passed. The Windows cross-publish supplied the wrong-target shader for the Mac rehearsal. [Build and launch results](evidence/osx-arm64.md#commands-and-outcomes)
+- The full native run in `artifacts/e2-verify/c0e4c0a2e1734b64b25fce32c68f5793/` passed 22 checks. Requested and actual `metal` agreed on Apple M3 with a usable `B8G8R8A8Unorm` swapchain, SDL GPU debug enabled and native validation availability unreported. The packaged preview visibly drew the clear and moving hillside and exercised native resize, minimize, restore, close and reopen at 2×. Triangle and A03 readbacks passed. A04 retained the live pipeline on the slot error and drew with the valid replacement. A05 reproduced the original image on generation 2 with zero invalid submissions or outstanding owners. Both hillside sequences matched at all eight poses and the stress fixture drew 10,000 visible transforms in 80 draws. [Native evidence and artifact inventory](evidence/osx-arm64.md#native-readbacks)
+- **Blocked** on the separate clean offline Mac launch. The development-machine rehearsal passed all 22 checks with the documented isolation. The earliest unclosed Mac check is E2-12 clean-host launch. Complete it on a separate clean physical Mac and retain the operator record. Physical Windows Direct3D 12 and E1-09-Win A01/A02 remain pending. Pair the native summaries after the Windows run. [Handoff and gaps](evidence/osx-arm64.md#artifact-handoff-and-remaining-check)
