@@ -15,7 +15,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-09 | Passed | Apple M3 Metal passed the native A03 cube, material sphere and chair suite. Six chair captures and the wrong-anchor control passed their expected outcomes. 111 managed tests passed. Native Direct3D 12 remains pending. [Run guide](chair-a03.md) |
 | E2-10 | Passed | Two Apple M3 Metal runs matched all eight captures, sampled regions and workload counters. The separate 10,000-transform grid used 80 indexed draws. 122 managed tests passed. Native Direct3D 12 remains pending. [Run guide](hillside.md) |
 | E2-11 | Passed | Apple M3 Metal observed close and simulated loss with an unsignaled upload fence. One recreation matched all 16 sampled regions and the original frame byte for byte. Zero invalid submissions or outstanding owners. 125 managed tests passed. Native Direct3D 12 remains pending. |
-| E2-12 | Pending | Self-contained desktop and headless packages |
+| E2-12 | Passed | Self-contained Desktop and Headless packages built for both RIDs. Native offline Apple M3 rehearsal passed 22 checks, including E1 replay, A03–A05, hillside and dependency controls. 125 managed tests passed. Native Windows and real clean-host launches remain pending. [Package guide](package.md) |
 | E2-13 | Pending | Automated and interactive verification |
 | E2-14-Mac | Pending | Native osx-arm64 · Metal |
 | E2-14-Win | Pending | Native win-x64 · Direct3D 12 |
@@ -454,3 +454,52 @@ Append a dated entry for each run below.
 - The original and recreated `orbit-west` captures in the recovery run matched the E2-10 reference in all 16 sample regions and the full RGBA image. Maximum error against the authored sample colors was one RGBA8 code. The RGBA SHA-256 was `23cc7090289ff4cedd1bc0e1198813269b81df3326af4476f20f98df369c5218`. The negative control failed after creating the replacement device, emitted `restartRequired` with “Restart Alpine Desktop”, cleaned up both device generations and exited 1 after its only recreation attempt. Its old-device teardown and shutdown took 28.44 ms and 35.09 ms. Headless also passed the isolated replay.
 - The ignored capture and summary directories under `artifacts/e2-11/osx-arm64/` are `db1158fcf64a41fc91af01792f9399f7` for close, `64c72aa7e1904c55ae5433bd96c2bcc6` for recovery and `b59bcd78a75849e39fd75a8b6b80a578` for failed recreation. Logs are under `artifacts/e2-11/native/final/`.
 - Native Windows x64 Direct3D 12 remains pending. On a physical Windows desktop, use the Windows cooks in the hillside guide and run the same three bounded exercises, in that order. Require `direct3d12` and DXIL in both checked generations, the unsignaled injection fence, the expected exit codes, matching original and recovered samples and zero invalid submissions or outstanding owners. Retain the report for E2-14. Next action is [E2-12 · Package both hosts and rehearse a clean launch](prompts/12-package.md).
+
+### E2-12 · 2026-12-30
+
+- Started from a clean checkout at `ba72f03444577398a069aa040ecfb44661a872fb` and tested the uncommitted changes listed below on macOS 27.3.1 (26C91), native arm64 OS and process, Apple M3, .NET SDK 10.0.405, .NET runtime 10.0.16 and SDL 3.4.20. The E1 audit still requires physical Windows x64 automation and A01/A02. E2-12 macOS packaging and local validation could run independently. [E1 acceptance](../e1/ACCEPTANCE.md)
+- Verified E2-11 before packaging. The three managed recovery cases passed. The native checkout collector ran close, simulated loss with recovery, and failed recreation with exits 0, 0 and 1. It checked the unsignaled upload fence, original and recreated readbacks against the E2-10 reference, and balanced ownership. The operation IDs were `ff730f84715d42aa81d3aa6e07e42eb0`, `baa98a139c1d4896a42835e9757ae273` and `705128191e7842eb9df8caf0ac3fdadc`.
+- Added `tools/Alpine.Package/build.py`, `package.lock.json` and `rehearse.py` for fresh per-RID Release packaging and bounded native launch. Added `src/Alpine.Desktop/DesktopPaths.cs` and updated its project, `Program.cs`, `HillsideProbe.cs` and `ChairAsset.cs` so verification packages resolve shaders, the chair and the A04 fixture relative to the apphost, with capture output under `ALPINE_EVIDENCE_ROOT`. Updated the app-local SDL failure remediation in `src/Alpine.Platform.Sdl/SdlPlatform.cs`. Documented layouts, Windows prerequisites, limits and commands in [the package guide](package.md).
+- Ran the baseline below from the Git root. Each command exited 0. Release build reported zero warnings and errors. The test run passed 125 with zero failures and skips. The replay matched the E1 reference. The separate E1 verifier passed its eight automated checks, including the isolated Alpine.Core consumer, and reported its three interactive modes as `manualOptInRequired`. Evidence is `artifacts/e2-12/final-baseline.log` and `artifacts/e1-verify/b8db1e6f9bdf4bf292fd5018c620bbf4.json`.
+
+  ```sh
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName~RecoverySettlesCloseAndDiscardsLossWithOneRecreation' -- RunConfiguration.TreatNoTestsAsError=true
+  python3 artifacts/e2-11/verify-native-local.py
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  git diff --check
+  dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64
+  python3 -m py_compile tools/Alpine.Package/{build,rehearse}.py
+  ```
+
+- Ran the following builds from the offline local archive feed. The fresh staged RID locks use the exact entries from the portable NuGet locks, and the .NET runtime, apphost and SDL archives have separate SHA-512 pins. The initial RID restore rejected the portable-only lock graph (`NU1004`). Staging the RID graph and using locked restore resolved it. A static PE check initially read an export label as an import. Restricting the reader to import-table entries resolved it. A first rehearsal counted the sphere's source calibration PNG as a fourth capture. The collector now verifies the three referenced readbacks and the calibration image.
+
+  ```sh
+  dxc=artifacts/e2-03/toolchain/dxc-macos/MacOS/bin/dxc
+  spirv_cross=artifacts/e2-03/toolchain/spirv-cross-build/spirv-cross
+  python3 tools/Alpine.Package/build.py --target osx-arm64 --feed artifacts/e2-12/feed --dxc "$dxc" --spirv-cross "$spirv_cross"
+  python3 tools/Alpine.Package/build.py --target win-x64 --feed artifacts/e2-12/feed --dxc "$dxc" --spirv-cross "$spirv_cross"
+  ```
+
+- Both builds exited 0 from new staging directories. They used DXC v1.9.2602 at revision `21d28f72`, and the Metal cook used SPIRV-Cross `vulkan-sdk-1.4.350.0`. The two inventories have identical normalized source input records and the same `alpine.rigid/1` chair SHA-256 `86bcb27308471654cf5cd1463865d93227743fd296843e60ada54bfaa2ae5d9c`. Baseline shader keys are `270d8759ade970c0e2fbd07a4045a1087330333512c1508e11cf7af9afd6f277` (MSL) and `2e4c1e0ff663fe51f5dad7ae4a2b10d1ca0d30c34cb3fcfa05ff374c6200e01f` (DXIL). The inventories cover 434 files per target, list the shader tool and replacement keys, and classify native imports. The staged SDL libraries matched the pinned archives byte for byte. Windows PE imports include `VCRUNTIME140.dll` for SDL. Windows and macOS package layouts and the Windows redistributable prerequisite are in the [package guide](package.md).
+
+  | Target and scope | Package run | Build setup | Desktop footprint | Headless footprint |
+  |---|---|---:|---:|---:|
+  | `osx-arm64` native publish and Mach-O inspection | `4f4352e40e9246c6881d5374e3febe15` | 48.270 s | 94,752,084 bytes | 86,995,922 bytes |
+  | `win-x64` cross-publish and PE inspection on macOS | `68f4fd6727554c369522d89e40839141` | 48.376 s | 85,575,457 bytes | 80,811,816 bytes |
+
+  Inventories are `artifacts/e2-12/packages/<rid>/<run>/inventory.json`. Their SHA-256 values are `73ab230e5eec38d2acd980a4e3e5857cd52a40703b0aef8e8d286cfe7c647008` for macOS and `2d96f2250830defe0766645bd8982a58fffe1b96d7ac191c78a425111660d84a` for Windows.
+
+- Ran the following on the native arm64 graphical workstation. The script runs the installed apphosts directly in `Alpine répétition …/Installation été` outside the checkout, with independent working and output directories. It denies network, writes to the copy and reads from the checkout, detected .NET SDK and specified Xcode developer directory. Headless also runs with display services denied and an initializer scan. The package source and good copy were checked against their inventory after the controls.
+
+  ```sh
+  mac_package=artifacts/e2-12/packages/osx-arm64/4f4352e40e9246c6881d5374e3febe15
+  win_package=artifacts/e2-12/packages/win-x64/68f4fd6727554c369522d89e40839141
+  python3 tools/Alpine.Package/rehearse.py "$mac_package" --other-target "$win_package" --deny-read "$(xcode-select -p)"
+  ```
+
+- The macOS rehearsal exited 0 with all 22 checks passing. Package copy and inventory verification took 1.335 s. Process-cold and immediately repeated wall times were 1,526 ms and 471 ms for Headless replay, and 1,787 ms and 973 ms for the GPU probe. The files had already been copied and hashed. The replay matched reference SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` in stdout and in the written report. No SDL, display, graphics or audio initializers appeared. Runtime diagnostics matched `.NET 10.0.16` and SDL `3.4.20`. Both probe runs selected actual `metal` on Apple M3 with MSL/MetalLib and `B8G8R8A8Unorm`. SDL GPU debug mode was enabled and native validation availability was unreported. The probe operation IDs were `3e55c653-62f6-495d-83e8-ea83ae296fb5` and `3f6fe6e1-f7d7-4ff8-8ebd-d180164d5938`.
+- Packaged triangle, A03 cube, sphere and chair, and A04 shader rejection and replacement passed. The A03 wrong-anchor control failed only the Grip witnesses and returned 1 as expected. Both hillside runs matched all eight captures and sampled regions. The stress case produced 80 draws across 10,000 visible transforms. A05 observed the unsignaled upload on close and simulated loss, and the recovered generation matched all original samples and full RGBA SHA-256 `23cc7090289ff4cedd1bc0e1198813269b81df3326af4476f20f98df369c5218`. Recovery rejected one stale submission and one stale completion, with zero invalid submissions or outstanding owners. Failed recreation returned 1 and reported restart required. The four disposable dependency controls returned 1 and identified missing cooked shaders, the wrong target in `current.json`, a chair image digest mismatch and `nativeLoadFailed` for missing SDL. The exact apphost arguments, timings, exit codes, captures, operation IDs and summaries are in `artifacts/e2-12/rehearsals/25b631372f704cf29d77a18e38ae8dce/`.
+- This run supplies macOS development-machine offline isolation and Windows cross-publish evidence. Physical Windows x64 apphost loading, redistributable resolution, Direct3D 12 and packaged A03–A05 and hillside remain pending. Offline launch on a separate clean native host remains pending for both RIDs. E2-14 also needs hands-on resize, minimize, restore, close and reopen evidence. Next action is [E2-13 · Automate graphics verification and evidence collection](prompts/13-automation.md).

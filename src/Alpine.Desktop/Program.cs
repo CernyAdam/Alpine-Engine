@@ -8,7 +8,7 @@ using Alpine.Runtime;
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
     "[--input-diagnostics] --render [--frames <1-60000>] | " +
     "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
-    "--triangle-reload <fixture-directory> | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
+    "--triangle-reload " + DesktopPaths.ReloadUsage + " | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
     "--material-probe [--shader-dir <target-directory>] [--exercise <flipped-texture|wrong-gamma|close-during-upload>] | " +
     "(--chair | --chair-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] [--exercise wrong-anchor] | " +
     "(--hillside | --hillside-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] " +
@@ -25,7 +25,12 @@ if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"
     return RunDiagnostics(args.Length == 2);
 
 var gpuProbe = args is ["--gpu-probe"];
-var reload = args is ["--triangle-reload", var fixture] && !string.IsNullOrWhiteSpace(fixture) ? fixture : null;
+var reload = args switch
+{
+    ["--triangle-reload", var fixture] when !string.IsNullOrWhiteSpace(fixture) => fixture,
+    ["--triangle-reload"] => DesktopPaths.ReloadFixture,
+    _ => null
+};
 var triangle = args is ["--triangle", ..] || reload is not null;
 var cubeProbe = args is ["--cube-probe", ..];
 var cube = cubeProbe || args is ["--cube", ..];
@@ -158,41 +163,40 @@ try
         }
 
         var device = new DesktopGpuProbe(platform, target, request);
+        shaderDirectory ??= DesktopPaths.Shaders(target);
         if (hillside is { } mode)
         {
-            var probe = new HillsideProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                bundle ?? ChairAsset.DefaultPath, mode, recovery);
+            var probe = new HillsideProbe(platform, shaderDirectory, bundle ?? DesktopPaths.ChairBundle, mode,
+                DesktopPaths.Evidence(recovery == RecoveryExercise.None ? "e2-10" : "e2-11"), recovery);
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System,
                 mode == HillsideMode.Preview ? null : MaterialSession.FrameLimit, material: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
         }
         if (chair)
         {
-            var probe = new ChairProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                bundle ?? ChairAsset.DefaultPath, chairProbe, wrongAnchor, Path.Combine("artifacts", "e2-09"));
+            var probe = new ChairProbe(platform, shaderDirectory, bundle ?? DesktopPaths.ChairBundle,
+                chairProbe, wrongAnchor, DesktopPaths.Evidence("e2-09"));
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System, chairProbe ? MaterialSession.FrameLimit : null,
                 material: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
         }
         if (material)
         {
-            var probe = new DesktopMaterialProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                materialExercise, Path.Combine("artifacts", "e2-07"));
+            var probe = new DesktopMaterialProbe(platform, shaderDirectory, materialExercise, DesktopPaths.Evidence("e2-07"));
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System, DesktopMaterialProbe.FrameLimit, material: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
         }
         if (cube)
         {
-            var probe = new DesktopCubeProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                cubeProbe, Path.Combine("artifacts", "e2-06"));
+            var probe = new DesktopCubeProbe(platform, shaderDirectory, cubeProbe, DesktopPaths.Evidence("e2-06"));
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System,
                 cubeProbe ? DesktopCubeProbe.FrameLimit : null, cube: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
         }
         if (triangle)
         {
-            var probe = new DesktopTriangleProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                exercise, Path.Combine("artifacts", reload is null ? "e2-04" : "e2-05"), reload);
+            var probe = new DesktopTriangleProbe(platform, shaderDirectory, exercise,
+                DesktopPaths.Evidence(reload is null ? "e2-04" : "e2-05"), reload);
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System, DesktopTriangleProbe.FrameLimit, triangle: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
         }

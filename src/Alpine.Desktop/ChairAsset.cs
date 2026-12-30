@@ -18,7 +18,6 @@ internal sealed record ChairAsset(GpuMaterialVertex[] Vertices, ushort[] Indices
     internal const string Socket = "42631588-60d4-462f-8db0-5d292633430a";
     internal const string Alloy = "56dc7640-ec97-48ba-b9b2-7cb52d4748d2";
     internal const string ManifestHash = "3961cba9083564942724e36c1f2c28e2900f2afada9bd4219653984302921d74";
-    internal static string DefaultPath => Path.Combine("artifacts", "rigid", Id + ".rigid");
 
     public static ChairAsset Load(string path)
     {

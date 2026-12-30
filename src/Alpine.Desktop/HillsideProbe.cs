@@ -7,7 +7,7 @@ using Alpine.Platform.Sdl;
 namespace Alpine.Desktop;
 
 internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string shaders, string bundle,
-    HillsideMode mode, RecoveryExercise exercise = RecoveryExercise.None) : MaterialSession(platform, shaders)
+    HillsideMode mode, string evidenceRoot, RecoveryExercise exercise) : MaterialSession(platform, shaders)
 {
     private readonly Dictionary<string, MaterialTextures> bindings = [];
     private readonly List<Capture> captures = [];
@@ -160,9 +160,8 @@ internal sealed class HillsideProbe(IDesktopMaterialPlatform platform, string sh
     public override IMaterialReport Finish(Guid operationId, DesktopGpuProbe device, DesktopClearRenderer owner,
         WindowExitReason exit, string? failure, JsonSerializerOptions options)
     {
-        var root = Recovery is null
-            ? Path.Combine("artifacts", "e2-10", Stress ? "stress" : "hillside", device.Target, operationId.ToString("N"))
-            : Path.Combine("artifacts", "e2-11", device.Target, operationId.ToString("N"));
+        var root = Recovery is null ? Path.Combine(evidenceRoot, Stress ? "stress" : "hillside") : evidenceRoot;
+        root = Path.Combine(root, device.Target, operationId.ToString("N"));
         var results = new List<HillsideMeasurement>();
         if (Capturing)
         {

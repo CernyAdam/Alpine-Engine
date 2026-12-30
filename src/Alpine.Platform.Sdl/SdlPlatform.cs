@@ -29,8 +29,8 @@ public static class SdlPlatform
                 Remediation = "Use the native arm64 .NET SDK on Apple Silicon or the native x64 .NET SDK on Windows x64."
             };
 
-        var restore = $"Run dotnet restore Alpine.slnx --locked-mode and rebuild or republish for {target}. " +
-            $"Keep the packaged {library} in the desktop output.";
+        var restore = $"Restore the complete {target} Desktop package with its app-local {library}. " +
+            "For a source checkout, run dotnet restore Alpine.slnx --locked-mode and rebuild.";
         try
         {
             Bind(target, library, injectResolverFailure);
