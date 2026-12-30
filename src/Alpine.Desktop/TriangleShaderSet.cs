@@ -10,11 +10,16 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
 {
     internal const int UniformSlot = 0;
 
-    public static TriangleShaderSet Load(string directory, string target) => Load(directory, target, cube: false);
-    public static TriangleShaderSet LoadCube(string directory, string target) => Load(directory, target, cube: true);
+    public static TriangleShaderSet Load(string directory, string target) => Load(directory, target, "Triangle");
+    public static TriangleShaderSet LoadCube(string directory, string target) => Load(directory, target, "Cube");
+    public static TriangleShaderSet LoadMaterial(string directory, string target) => Load(directory, target, "Material");
 
-    private static TriangleShaderSet Load(string directory, string target, bool cube)
+    private static TriangleShaderSet Load(string directory, string target, string program)
     {
+        var cube = program == "Cube";
+        var material = program == "Material";
+        var source = program.ToLowerInvariant();
+        var operation = $"load{program}Shaders";
         var (formatName, format) = target switch
         {
             "osx-arm64" => ("msl", GpuShaderFormats.Msl),
@@ -36,10 +41,9 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
             CheckIdentity(root, target, key, "manifest.json");
             Require(root, "format", formatName, "manifest.json");
             Require(root, "sdl", "3.4.20", "manifest.json");
-            var source = cube ? "cube" : "triangle";
             return new(key, Digest(manifestBytes),
-                LoadStage("vert", "vertex", cube ? "CubeVS" : "TriangleVS", "vs_6_0", fragment: false),
-                LoadStage("frag", "fragment", cube ? "CubePS" : "TrianglePS", "ps_6_0", fragment: true));
+                LoadStage("vert", "vertex", $"{program}VS", "vs_6_0", fragment: false),
+                LoadStage("frag", "fragment", $"{program}PS", "ps_6_0", fragment: true));
 
             TriangleShaderArtifact LoadStage(string suffix, string stage, string entry, string profile, bool fragment)
             {
@@ -56,27 +60,71 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
                 Require(record, "entry", entry, location);
                 Require(record, "stage", stage, location);
                 Require(record, "profile", profile, location);
-                Require(record, "samplerPairs", JsonSerializer.SerializeToElement(Array.Empty<string>()), location);
+                string[] maps = material && fragment ? ["Base", "Normal", "Surface", "Occlusion", "Emission"] : [];
+                var pairs = maps.Select(map => new { texture = $"{map}Image", sampler = $"{map}Sampler" });
+                CheckTable("samplerPairs", JsonSerializer.SerializeToElement(pairs), "texture");
 
-                var uniformCount = fragment != cube ? 1u : 0u;
+                var uniformCount = material ? fragment ? 2u : 1u : fragment != cube ? 1u : 0u;
                 Require(record, "sdlCounts", JsonSerializer.SerializeToElement(new
                 {
-                    numSamplers = 0, numStorageTextures = 0, numStorageBuffers = 0, numUniformBuffers = uniformCount
+                    numSamplers = maps.Length, numStorageTextures = 0, numStorageBuffers = 0, numUniformBuffers = uniformCount
                 }), location);
-                var binding = format == GpuShaderFormats.Msl ? "buffer(0)" : fragment ? "b0,space3" : "b0,space1";
+
                 var bindings = record.GetProperty("bindings");
-                if (!cube && fragment && bindings.GetArrayLength() == 1 && bindings[0].TryGetProperty("slot", out var slot))
+                if (!cube && !material && fragment && bindings.GetArrayLength() == 1 && bindings[0].TryGetProperty("slot", out var slot))
                     CheckUniformSlot(slot.GetInt32(), $"{location} triangle.hlsl");
-                string[] memberNames = cube ? ["Column0", "Column1", "Column2", "Column3", "Tint"] : ["Tint", "Bias"];
-                Require(record, "bindings", JsonSerializer.SerializeToElement(uniformCount == 1 ? new[]
+
+                var expected = new List<object>();
+                for (var index = 0; index < maps.Length; index++)
                 {
-                    new
+                    expected.Add(new
                     {
-                        name = cube ? "CubeDraw" : "TriangleColor", kind = "uniformBuffer", slot = UniformSlot,
-                        count = 1, access = "read", binding, size = 16 * memberNames.Length,
-                        members = memberNames.Select((name, index) => new { name, type = "float4", offset = 16 * index, size = 16 })
+                        name = $"{maps[index]}Image", kind = "sampledTexture2D", slot = index, count = 1, access = "read",
+                        binding = format == GpuShaderFormats.Msl ? $"texture({index})" : $"t{index},space2"
+                    });
+                    expected.Add(new
+                    {
+                        name = $"{maps[index]}Sampler", kind = "sampler", slot = index, count = 1, access = "sample",
+                        binding = format == GpuShaderFormats.Msl ? $"sampler({index})" : $"s{index},space2"
+                    });
+                }
+                if (material)
+                {
+                    if (fragment)
+                    {
+                        Uniform("MaterialLight", 0, "Sun", "Ambient", "View");
+                        Uniform("MaterialValues", 1, "BaseFactor", "Surface", "EmissionCutoff", "Modes");
                     }
-                } : []), location);
+                    else
+                        Uniform("MaterialDraw", 0, "Clip0", "Clip1", "Clip2", "Clip3", "Normal0", "Normal1", "Normal2",
+                            "World0", "World1", "World2");
+                }
+                else if (uniformCount == 1)
+                {
+                    if (cube)
+                        Uniform("CubeDraw", UniformSlot, "Column0", "Column1", "Column2", "Column3", "Tint");
+                    else
+                        Uniform("TriangleColor", UniformSlot, "Tint", "Bias");
+                }
+                CheckTable("bindings", JsonSerializer.SerializeToElement(expected), "name");
+
+                void Uniform(string name, int slot, params string[] members) => expected.Add(new
+                {
+                    name, kind = "uniformBuffer", slot, count = 1, access = "read",
+                    binding = format == GpuShaderFormats.Msl ? $"buffer({slot})" : $"b{slot},space{(fragment ? 3 : 1)}",
+                    size = 16 * members.Length,
+                    members = members.Select((member, index) => new { name = member, type = "float4", offset = 16 * index, size = 16 })
+                });
+
+                void CheckTable(string name, JsonElement table, string key)
+                {
+                    var observed = record.GetProperty(name);
+                    if (!JsonElement.DeepEquals(Sorted(table), Sorted(observed)))
+                        throw Failure($"{location}: {name} expected {table.GetRawText()}, observed {observed.GetRawText()}.");
+
+                    JsonElement Sorted(JsonElement rows) => JsonSerializer.SerializeToElement(rows.EnumerateArray()
+                        .OrderBy(row => row.GetProperty(key).GetString(), StringComparer.Ordinal));
+                }
 
                 var sha256 = RequiredDigest(record, "sha256");
                 var byteCount = record.GetProperty("size").GetInt32();
@@ -89,17 +137,17 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
                 if (format == GpuShaderFormats.Msl && !new UTF8Encoding(false, true).GetString(bytes).Contains("#include <metal_stdlib>"))
                     throw Failure($"{location}: expected MSL source.");
 
-                return new(file, sha256, new(entry, format, fragment, uniformCount, bytes));
+                return new(file, sha256, new(entry, format, fragment, uniformCount, bytes, (uint)maps.Length));
             }
         }
-        catch (WindowPlatformException exception) when (cube)
+        catch (WindowPlatformException exception) when (program != "Triangle")
         {
-            throw new WindowPlatformException("loadCubeShaders", exception.Message);
+            throw new WindowPlatformException(operation, exception.Message);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
             or InvalidOperationException or KeyNotFoundException or FormatException or ArgumentException)
         {
-            throw new WindowPlatformException(cube ? "loadCubeShaders" : "loadTriangleShaders", $"Could not load the {target} cooked shader set from {directory}: {exception.Message} " +
+            throw new WindowPlatformException(operation, $"Could not load the {target} cooked shader set from {directory}: {exception.Message} " +
                 "Cook the matching target first or pass its directory with --shader-dir.");
         }
     }

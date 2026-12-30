@@ -89,7 +89,7 @@ internal static class TrianglePixels
         static int Unorm8(double value) => (int)Math.Round(Math.Clamp(value, 0, 1) * 255);
     }
 
-    public static void WritePng(Stream output, GpuTriangleTarget target, byte[] rgba)
+    public static void WritePng(Stream output, GpuTriangleTarget target, byte[] rgba, bool srgb = false)
     {
         output.Write([137, 80, 78, 71, 13, 10, 26, 10]);
         Span<byte> header = stackalloc byte[13];
@@ -99,9 +99,14 @@ internal static class TrianglePixels
         header[8] = 8;
         header[9] = 6; // PNG RGBA.
         WriteChunk(output, "IHDR"u8, header);
-        Span<byte> gamma = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(gamma, 100000);
-        WriteChunk(output, "gAMA"u8, gamma); // Linear RGB.
+        if (srgb)
+            WriteChunk(output, "sRGB"u8, [0]);
+        else
+        {
+            Span<byte> gamma = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(gamma, 100000);
+            WriteChunk(output, "gAMA"u8, gamma); // Linear RGB.
+        }
 
         using var compressed = new MemoryStream();
         using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))

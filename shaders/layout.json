@@ -69,6 +69,75 @@
       "stage": "fragment",
       "bindings": [],
       "samplerPairs": []
+    },
+    {
+      "id": "material.vert",
+      "source": "material.hlsl",
+      "entry": "MaterialVS",
+      "stage": "vertex",
+      "bindings": [
+        {
+          "name": "MaterialDraw", "kind": "uniformBuffer", "slot": 0, "count": 1, "access": "read",
+          "size": 160,
+          "members": [
+            {"name": "Clip0", "type": "float4", "offset": 0, "size": 16},
+            {"name": "Clip1", "type": "float4", "offset": 16, "size": 16},
+            {"name": "Clip2", "type": "float4", "offset": 32, "size": 16},
+            {"name": "Clip3", "type": "float4", "offset": 48, "size": 16},
+            {"name": "Normal0", "type": "float4", "offset": 64, "size": 16},
+            {"name": "Normal1", "type": "float4", "offset": 80, "size": 16},
+            {"name": "Normal2", "type": "float4", "offset": 96, "size": 16},
+            {"name": "World0", "type": "float4", "offset": 112, "size": 16},
+            {"name": "World1", "type": "float4", "offset": 128, "size": 16},
+            {"name": "World2", "type": "float4", "offset": 144, "size": 16}
+          ]
+        }
+      ],
+      "samplerPairs": []
+    },
+    {
+      "id": "material.frag",
+      "source": "material.hlsl",
+      "entry": "MaterialPS",
+      "stage": "fragment",
+      "bindings": [
+        {"name": "BaseImage", "kind": "sampledTexture2D", "slot": 0, "count": 1, "access": "read"},
+        {"name": "BaseSampler", "kind": "sampler", "slot": 0, "count": 1, "access": "sample"},
+        {"name": "NormalImage", "kind": "sampledTexture2D", "slot": 1, "count": 1, "access": "read"},
+        {"name": "NormalSampler", "kind": "sampler", "slot": 1, "count": 1, "access": "sample"},
+        {"name": "SurfaceImage", "kind": "sampledTexture2D", "slot": 2, "count": 1, "access": "read"},
+        {"name": "SurfaceSampler", "kind": "sampler", "slot": 2, "count": 1, "access": "sample"},
+        {"name": "OcclusionImage", "kind": "sampledTexture2D", "slot": 3, "count": 1, "access": "read"},
+        {"name": "OcclusionSampler", "kind": "sampler", "slot": 3, "count": 1, "access": "sample"},
+        {"name": "EmissionImage", "kind": "sampledTexture2D", "slot": 4, "count": 1, "access": "read"},
+        {"name": "EmissionSampler", "kind": "sampler", "slot": 4, "count": 1, "access": "sample"},
+        {
+          "name": "MaterialLight", "kind": "uniformBuffer", "slot": 0, "count": 1, "access": "read",
+          "size": 48,
+          "members": [
+            {"name": "Sun", "type": "float4", "offset": 0, "size": 16},
+            {"name": "Ambient", "type": "float4", "offset": 16, "size": 16},
+            {"name": "View", "type": "float4", "offset": 32, "size": 16}
+          ]
+        },
+        {
+          "name": "MaterialValues", "kind": "uniformBuffer", "slot": 1, "count": 1, "access": "read",
+          "size": 64,
+          "members": [
+            {"name": "BaseFactor", "type": "float4", "offset": 0, "size": 16},
+            {"name": "Surface", "type": "float4", "offset": 16, "size": 16},
+            {"name": "EmissionCutoff", "type": "float4", "offset": 32, "size": 16},
+            {"name": "Modes", "type": "float4", "offset": 48, "size": 16}
+          ]
+        }
+      ],
+      "samplerPairs": [
+        {"texture": "BaseImage", "sampler": "BaseSampler"},
+        {"texture": "NormalImage", "sampler": "NormalSampler"},
+        {"texture": "SurfaceImage", "sampler": "SurfaceSampler"},
+        {"texture": "OcclusionImage", "sampler": "OcclusionSampler"},
+        {"texture": "EmissionImage", "sampler": "EmissionSampler"}
+      ]
     }
   ]
 }

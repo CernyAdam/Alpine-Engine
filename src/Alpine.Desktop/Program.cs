@@ -9,6 +9,7 @@ const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <
     "[--input-diagnostics] --render [--frames <1-60000>] | " +
     "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
     "--triangle-reload <fixture-directory> | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
+    "--material-probe [--shader-dir <target-directory>] [--exercise <flipped-texture|wrong-gamma|close-during-upload>] | " +
     "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -25,6 +26,7 @@ var reload = args is ["--triangle-reload", var fixture] && !string.IsNullOrWhite
 var triangle = args is ["--triangle", ..] || reload is not null;
 var cubeProbe = args is ["--cube-probe", ..];
 var cube = cubeProbe || args is ["--cube", ..];
+var material = args is ["--material-probe", ..];
 string? shaderDirectory = null;
 var exercise = TriangleExercise.None;
 if (triangle && reload is null && !ReadTriangleOptions(args.AsSpan(1), out shaderDirectory, out exercise))
@@ -41,6 +43,12 @@ if (cube && args.Length != 1)
     }
     shaderDirectory = directory;
 }
+var materialExercise = MaterialExercise.None;
+if (material && !ReadMaterialOptions(args.AsSpan(1), out shaderDirectory, out materialExercise))
+{
+    Console.Error.WriteLine(Usage);
+    return 1;
+}
 var inputDiagnostics = args is ["--input-diagnostics", ..];
 if (inputDiagnostics)
     args = args[1..];
@@ -49,7 +57,7 @@ int? smokeMilliseconds = null;
 int? frameLimit = null;
 var render = false;
 var cycles = 1;
-if (!gpuProbe && !triangle && !cube && args.Length != 0)
+if (!gpuProbe && !triangle && !cube && !material && args.Length != 0)
 {
     if (args is ["--render"])
     {
@@ -86,7 +94,7 @@ try
     var platform = new SdlDesktopWindow();
     var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
-    if (gpuProbe || render || triangle || cube)
+    if (gpuProbe || render || triangle || cube || material)
     {
         var target = RuntimeInformation.RuntimeIdentifier;
         if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
@@ -95,7 +103,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
+                @event = material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -104,6 +112,13 @@ try
         }
 
         var device = new DesktopGpuProbe(platform, target, request);
+        if (material)
+        {
+            var probe = new DesktopMaterialProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
+                materialExercise, Path.Combine("artifacts", "e2-07"));
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System, DesktopMaterialProbe.FrameLimit, material: probe);
+            return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
+        }
         if (cube)
         {
             var probe = new DesktopCubeProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
@@ -163,6 +178,36 @@ static bool ReadTriangleOptions(ReadOnlySpan<string> arguments, out string? shad
                     _ => TriangleExercise.None
                 };
                 if (exercise == TriangleExercise.None)
+                    return false;
+                break;
+            default:
+                return false;
+        }
+        arguments = arguments[2..];
+    }
+    return true;
+}
+
+static bool ReadMaterialOptions(ReadOnlySpan<string> arguments, out string? shaderDirectory, out MaterialExercise exercise)
+{
+    shaderDirectory = null;
+    exercise = MaterialExercise.None;
+    while (!arguments.IsEmpty)
+    {
+        switch (arguments)
+        {
+            case ["--shader-dir", var directory, ..] when shaderDirectory is null && !string.IsNullOrWhiteSpace(directory):
+                shaderDirectory = directory;
+                break;
+            case ["--exercise", var value, ..] when exercise == MaterialExercise.None:
+                exercise = value switch
+                {
+                    "flipped-texture" => MaterialExercise.FlippedTexture,
+                    "wrong-gamma" => MaterialExercise.WrongGamma,
+                    "close-during-upload" => MaterialExercise.CloseDuringUpload,
+                    _ => MaterialExercise.None
+                };
+                if (exercise == MaterialExercise.None)
                     return false;
                 break;
             default:

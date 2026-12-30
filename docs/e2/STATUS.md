@@ -10,7 +10,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-04 | Passed | Apple M3 Metal presented 120 frames. Five fenced RGBA samples matched exactly and closing with a queued readback retired every owner. 87 tests passed. Native Direct3D 12 remains pending. [Run guide](triangle-readback.md) |
 | E2-05 | Passed | A04 passed on Apple M3 Metal in the checkout and in a published app. A rejected slot change preserved identical pixels, and a compatible change drew new pixels and retired the prior pipeline. 89 tests passed. Native Direct3D 12 remains pending. [Run guide](shader-reload.md) |
 | E2-06 | Passed | Apple M3 Metal passed eight fixed-pose captures, both depth orders, mirrored winding and resize recovery. 100 tests passed. Native Direct3D 12 remains pending. [Run guide](cube-projection.md) |
-| E2-07 | Pending | Material sphere and texture checks |
+| E2-07 | Passed | Apple M3 Metal passed 31 fenced material swatches, rejected flipped and wrong-gamma controls, and retired a queued upload on close. The cube regression and 108 tests passed. Native Direct3D 12 remains pending. [Run guide](material-readback.md) |
 | E2-08 | Pending | Rigid GLB cook and validation |
 | E2-09 | Pending | A03 rotating chair, mirror and anchors |
 | E2-10 | Pending | Lit hillside and moving instances |
@@ -291,3 +291,46 @@ Append a dated entry for each run below.
 
 - Native Windows x64 Direct3D 12 remains pending. Run the fixed-pose capture and interactive resize, minimize and restore on that target with the cooked DXIL, and compare the results with the Metal captures. The A03 material sphere and chair remain open.
 - Next action is [E2-07 · Check texture orientation and light a material sphere](prompts/07-materials.md).
+
+### E2-07 · 2026-12-30
+
+- Started from a clean working tree at `e69c281f85c6e58d57b94d2facbfca3cc8f12023` and tested the uncommitted E2-07 changes on macOS 27.3.1 (26C91), native arm64 OS and process, .NET SDK 10.0.405, .NET runtime 10.0.16 and packaged SDL 3.4.20. Before editing, the existing focused E2-06 check passed 39 tests and the cube probe exited 0 with eight passing captures and zero outstanding owners. The prerequisite capture is `artifacts/e2-06/27fb78afdd3c42269841af82c8443f5e/`. The initial restricted run could not access a Cocoa display. The successful native runs used graphical-session access, and .NET tests used the local test listener. Physical Windows x64 automation and A01/A02 remain open under E1-09-Win and block the E1 audit. [E1 acceptance](../e1/ACCEPTANCE.md)
+- Added `shaders/material.hlsl` and extended `shaders/layout.json` with vertex and fragment resources, five sampler pairs and three uniform blocks. Added `IDesktopMaterialPlatform.cs` and `SdlDesktopWindow.Material.cs` for validated upload footprints, fixed material vertex layout, sampler and pipeline creation, and the forward render pass. Extended `IDesktopTrianglePlatform.cs`, `SdlDesktopWindow.Triangle.cs` and `TriangleShaderSet.cs` to validate and create sampled shader stages. In Desktop, added `MaterialFixture.cs`, `MaterialTextures.cs`, `MaterialEvidence.cs` and `DesktopMaterialProbe.cs`. Updated `DesktopClearRenderer.cs`, `FrameResources.cs`, `DesktopWindowHost.cs`, `Program.cs` and `TrianglePixels.cs` for fence-gated publication, lifetime accounting, the probe and sRGB PNG output. Added `MaterialTests.cs`, linked the SDL-free sources in `Alpine.Tests.csproj` and recorded the contract and swatches in `docs/e2/material-readback.md`. [Material run guide](material-readback.md)
+- All baseline and focused commands below exited 0. Release build had zero warnings and errors. The focused run passed 47 tests, and the full suite passed 108, with zero skipped or failed tests. The eight new tests cover sphere topology and tangent frames, padded-row repacking, invalid dimensions, pitches, mip indices and byte counts, missing optional maps, unsupported inputs, delayed publication and retirement, failed replacement, and close or cancellation. The baseline and display-free replays matched the reference bytes with SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. The two Cocoa smoke cycles opened and closed two windows with zero outstanding handles. The E1 verifier passed its eight automated checks and marked the three manual modes `manualOptInRequired`. Its summary is `artifacts/e1-verify/5675082cedbe41a2a16d294779592929.json`. Baseline and smoke logs are in `artifacts/e2-07/`.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName~Material|FullyQualifiedName~Cube|FullyQualifiedName~Triangle|FullyQualifiedName~WindowPointerTransform' -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  git diff --check
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 50 --cycles 2
+  dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64
+  ```
+
+- Cook and verification exited 0 for MSL and DXIL with Python 3.13.7, DXC `v1.9.2602` and pinned SPIRV-Cross `vulkan-sdk-1.4.350.0`. Both targets reproduced their clean outputs and preserved their published sets after intentional failures. MSL key `0a651e76009ddaa66efc69cac4612385b295e61980eab5f1a06b96a2417d0db5`, manifest SHA-256 `d68363824816a88a7bc271ccd13ae77fb7773b4308224dddee987fe25c3fd330`. DXIL key `69fab21449c18751fe57ed9d6da3cf382c62bc0db9a83488a4204f5911563583`, manifest SHA-256 `fcded6a0d5b548bb166f53868c26136a8e156f59e0b5cc6babc1f12868c75891`. Logs are `artifacts/e2-07/{cook,verify}-{metal,dxil}.log`.
+
+  ```sh
+  shader_tools=artifacts/e2-03/toolchain
+  dxc="$shader_tools/dxc-macos/MacOS/bin/dxc"
+  spirv_cross="$shader_tools/spirv-cross-build/spirv-cross"
+  python3 tools/Alpine.ShaderCook/cook.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  python3 tools/Alpine.ShaderCook/cook.py --target win-x64 --dxc "$dxc"
+  python3 tools/Alpine.ShaderCook/verify.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  python3 tools/Alpine.ShaderCook/verify.py --target win-x64 --dxc "$dxc"
+  ```
+
+- Native SDL used Cocoa and actual `metal` on Apple M3. The swapchain and 512 × 352 color capture used `B8G8R8A8Unorm` with `D32Float` depth. SDL debug mode was enabled and native validation was unavailable. The normal material run presented 120 frames with one shader variant, two pipelines and nine indexed draws per material frame. It staged 20,516 texture bytes, retired all 11 transfer buffers including geometry, and kept chart revision 1 live after rejecting its incompatible replacement. All 31 samples passed, including 15 exact unlit swatches, and the maximum error in the lit views was one RGBA8 code. [Exact capture commands, coordinates, tolerances and observed colors](material-readback.md)
+
+  | Native command mode | Exit | Evidence directory and result |
+  |---|---|---|
+  | `--cube-probe` | 0 | `artifacts/e2-06/c10bb4cee81a4f07a92a1b37da394c08/` · 120 presentations, eight passing captures |
+  | `--material-probe` | 0 | `artifacts/e2-07/0b146c33309040ec8a28194b70f2329a/` · 31 passing swatches |
+  | `--material-probe --exercise flipped-texture` | 1 | `artifacts/e2-07/6f2f2a0fd20a40fcb2c70179276030a0/` · 12 swatch failures, maximum error 186 |
+  | `--material-probe --exercise wrong-gamma` | 1 | `artifacts/e2-07/2bd2b63fd25247289554d08cdc86bf81/` · one swatch failure, maximum error 73 |
+  | `--material-probe --exercise close-during-upload` | 0 | `artifacts/e2-07/82761ade7b09458bac6f1b3bff290562/` · one presented upload frame, pending candidates at close, zero published textures and captures |
+
+- All five final native modes reported zero outstanding owners. Native Windows x64 Direct3D 12 still needs the material passes, negative controls and close exercise with the cooked DXIL, alongside the retained cube checks. A03 still needs the rigid GLB chair, mirrored shading and anchor observations. GPU device loss and recreation remain deferred to A05.
+- Next action is [E2-08 · Cook a validated rigid GLB chair fixture](prompts/08-glb.md).

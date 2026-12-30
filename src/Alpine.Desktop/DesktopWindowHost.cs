@@ -51,6 +51,7 @@ internal sealed class DesktopWindowHost(
         {
             var triangle = renderer?.Triangle;
             var cube = renderer?.Cube;
+            var material = renderer?.Material;
             string? graphicsFailure = null;
             var diagnostics = new RuntimeDiagnostics(RuntimeHostKind.Desktop, sink: runtimeSink);
             var video = new Stage(
@@ -120,6 +121,14 @@ internal sealed class DesktopWindowHost(
                 [
                     .. services, new Stage(() => RunStage("initializeCube", () => cube.Start(gpuProbe!.Target, renderer!)),
                         () => RunStage("releaseCube", cube.Release))
+                ];
+            }
+            if (material is not null)
+            {
+                services =
+                [
+                    .. services, new Stage(() => RunStage("initializeMaterial", () => material.Start(gpuProbe!.Target, renderer!)),
+                        () => RunStage("releaseMaterial", material.Release))
                 ];
             }
             if (renderer is not null)
@@ -211,6 +220,28 @@ internal sealed class DesktopWindowHost(
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     RecordFailure("writeCubeEvidence", exception);
+                    reason = WindowExitReason.Failed;
+                }
+            }
+
+            if (material is not null)
+            {
+                try
+                {
+                    var report = material.Finish(diagnostics.OperationId, gpuProbe!, renderer!, pumpExit, graphicsFailure, JsonOptions);
+                    if (!report.Passed)
+                        reason = WindowExitReason.Failed;
+                    WriteDiagnostic(new
+                    {
+                        severity = report.Passed ? "information" : "error",
+                        subsystem = "graphics",
+                        @event = "materialSummary",
+                        report
+                    });
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    RecordFailure("writeMaterialEvidence", exception);
                     reason = WindowExitReason.Failed;
                 }
             }
@@ -357,7 +388,7 @@ internal sealed class DesktopWindowHost(
             {
                 var native = exception as WindowPlatformException;
                 var message = native?.Message ?? exception.GetType().Name;
-                graphicsFailure ??= triangle is null && cube is null ? null : $"{native?.Operation ?? stage}: {message}";
+                graphicsFailure ??= triangle is null && cube is null && material is null ? null : $"{native?.Operation ?? stage}: {message}";
                 WriteDiagnostic(new
                 {
                     severity = "error",
@@ -475,7 +506,7 @@ internal sealed class DesktopWindowHost(
                         break;
                     if (renderer.FrameLimit == renderer.Attempts)
                     {
-                        if (renderer.Presented == 0 && renderer.Triangle is null && cube is null)
+                        if (renderer.Presented == 0 && renderer.Triangle is null && cube is null && renderer.Material is null)
                             throw new WindowPlatformException("presentClearFrame", "The bounded render loop did not present a frame.");
                         return WindowExitReason.FrameLimitReached;
                     }

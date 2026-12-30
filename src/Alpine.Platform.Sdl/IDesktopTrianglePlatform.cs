@@ -17,7 +17,7 @@ public interface IDesktopTrianglePlatform
 }
 
 public sealed record GpuTriangleShader(
-    string Entry, GpuShaderFormats Format, bool Fragment, uint UniformBuffers, byte[] Code);
+    string Entry, GpuShaderFormats Format, bool Fragment, uint UniformBuffers, byte[] Code, uint Samplers = 0);
 
 public readonly record struct GpuTriangleTarget(int Width, int Height, int RowPitchBytes)
 {

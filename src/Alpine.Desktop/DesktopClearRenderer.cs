@@ -6,7 +6,7 @@ namespace Alpine.Desktop;
 internal sealed class DesktopClearRenderer(
     IDesktopFramePlatform platform, TimeProvider time, int? frameLimit,
     Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null, DesktopTriangleProbe? triangle = null,
-    DesktopCubeProbe? cube = null)
+    DesktopCubeProbe? cube = null, DesktopMaterialProbe? material = null)
 {
     private const int FramesInFlight = 3;
     private static long nextDeviceGeneration;
@@ -24,6 +24,7 @@ internal sealed class DesktopClearRenderer(
 
     public DesktopTriangleProbe? Triangle => triangle;
     public DesktopCubeProbe? Cube => cube;
+    public DesktopMaterialProbe? Material => material;
     public int? FrameLimit => frameLimit;
     public long Attempts { get; private set; }
     public long Presented { get; private set; }
@@ -152,7 +153,11 @@ internal sealed class DesktopClearRenderer(
         ExceptionDispatchInfo? failure = null;
         try
         {
-            if (cube is not null)
+            if (material is not null)
+            {
+                material.Record(context, commands, new(Attempts, DeviceGeneration), out acquired);
+            }
+            else if (cube is not null)
             {
                 cube.Record(context, commands, state, new(Attempts, DeviceGeneration), out acquired);
             }
@@ -182,7 +187,10 @@ internal sealed class DesktopClearRenderer(
                 pending.Enqueue(context);
                 context.SetFence(platform.Submit(commands), readbacksValid: failure is null);
                 if (failure is null)
+                {
                     triangle?.AfterSubmit();
+                    material?.AfterSubmit();
+                }
             }
             else
             {
@@ -233,14 +241,15 @@ internal sealed class DesktopClearRenderer(
 
     public void Drain(Action<Exception> cleanupFailed)
     {
+        material?.BeginClose();
         ExceptionDispatchInfo? failure = null;
         var deviceIdle = false;
         while (pending.TryDequeue(out var context))
         {
             var safeToRelease = deviceIdle;
             var allowReadbacks = true;
-            if ((triangle is not null || cube is not null) &&
-                (triangle?.TimedOut == true || cube?.TimedOut == true || !context.Fence.HasValue))
+            if ((triangle is not null || cube is not null || material is not null) &&
+                (triangle?.TimedOut == true || cube?.TimedOut == true || material?.TimedOut == true || !context.Fence.HasValue))
             {
                 // SDL defers destruction of the GPU allocations referenced by its commands.
                 // With no confirmed fence, drop the CPU readback and hand the native owners back to SDL.
@@ -263,7 +272,7 @@ internal sealed class DesktopClearRenderer(
                 catch (Exception exception)
                 {
                     Record(exception);
-                    if (triangle is not null || cube is not null)
+                    if (triangle is not null || cube is not null || material is not null)
                     {
                         safeToRelease = true;
                         allowReadbacks = false;
@@ -322,6 +331,8 @@ internal sealed class DesktopClearRenderer(
         {
             if (cube is not null)
                 cube.WaitForFence(platform, context.Fence!.Value, time, start);
+            else if (material is not null)
+                material.WaitForFence(platform, context.Fence!.Value, time, start);
             else if (triangle is not null)
                 triangle.WaitForFence(platform, context.Fence!.Value, time, start);
             else
@@ -337,6 +348,7 @@ internal sealed class DesktopClearRenderer(
     {
         private readonly string owner = $"frameContext[{slot}]";
         private readonly List<(FrameResourceLabel Label, Action Release)> transients = [];
+        private readonly List<Action<bool>> completions = [];
         private readonly List<(FrameResourceLabel Label, Action<bool> Finish)> readbacks = [];
         private long generation;
         private FrameResourceLabel fenceLabel;
@@ -349,6 +361,8 @@ internal sealed class DesktopClearRenderer(
 
         public void TrackTransient(Action release, FrameResourceKind kind = FrameResourceKind.Transient) =>
             transients.Add((ledger.Create(kind, generation, owner), release));
+
+        public void TrackCompletion(Action<bool> finish) => completions.Add(finish);
 
         public void TrackReadback(Action<bool> finish) =>
             readbacks.Add((ledger.Create(FrameResourceKind.Readback, generation, owner), finish));
@@ -366,6 +380,19 @@ internal sealed class DesktopClearRenderer(
             ExceptionDispatchInfo? failure = null;
             if (safeToRelease)
             {
+                var completed = Fence.HasValue && readbacksValid && allowReadbacks;
+                foreach (var finish in completions)
+                {
+                    try
+                    {
+                        finish(completed);
+                    }
+                    catch (Exception exception)
+                    {
+                        Record(exception);
+                    }
+                }
+                completions.Clear();
                 foreach (var (label, finish) in readbacks)
                 {
                     try

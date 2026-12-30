@@ -23,7 +23,7 @@ public sealed partial class SdlDesktopWindow : IDesktopTrianglePlatform
         {
             Format = format,
             Stage = shader.Fragment ? SDL.GPUShaderStage.Fragment : SDL.GPUShaderStage.Vertex,
-            NumUniformBuffers = shader.UniformBuffers
+            NumUniformBuffers = shader.UniformBuffers, NumSamplers = shader.Samplers
         };
         var handle = SDL.CreateGPUShader(gpuDevice, in info, shader.Code, shader.Entry);
         return handle != 0 ? handle : throw Failure("SDL_CreateGPUShader",
