@@ -108,7 +108,19 @@ public sealed partial class SdlDesktopWindow : IDesktopWindowPlatform
         // The event buffer is meaningful only on a true return. A timeout is normal.
         if (!SDL.WaitEventTimeout(out var item, timeoutMilliseconds))
             return null;
+        return TranslateEvent(item);
+    }
 
+    public bool TryPollEvent(out DesktopEvent? item)
+    {
+        RequireOwnerThread();
+        var received = SDL.PollEvent(out var native);
+        item = received ? TranslateEvent(native) : null;
+        return received;
+    }
+
+    private DesktopEvent? TranslateEvent(SDL.Event item)
+    {
         var type = (SDL.EventType)item.Type;
         var applicationChange = type switch
         {

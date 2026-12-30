@@ -6,6 +6,7 @@ using Alpine.Platform.Sdl;
 using Alpine.Runtime;
 
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
+    "[--input-diagnostics] --render [--frames <1-60000>] | " +
     "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -23,10 +24,23 @@ if (inputDiagnostics)
     args = args[1..];
 
 int? smokeMilliseconds = null;
+int? frameLimit = null;
+var render = false;
 var cycles = 1;
 if (!gpuProbe && args.Length != 0)
 {
-    if (args is ["--smoke-ms", var duration, ..] &&
+    if (args is ["--render"])
+    {
+        render = true;
+    }
+    else if (args is ["--render", "--frames", var frameCount] &&
+        int.TryParse(frameCount, NumberStyles.None, CultureInfo.InvariantCulture, out var frames) &&
+        frames is >= 1 and <= 60_000)
+    {
+        render = true;
+        frameLimit = frames;
+    }
+    else if (args is ["--smoke-ms", var duration, ..] &&
         int.TryParse(duration, NumberStyles.None, CultureInfo.InvariantCulture, out var milliseconds) &&
         milliseconds is >= 1 and <= 60_000 &&
         (args.Length == 2 || (args is [_, _, "--cycles", var count] &&
@@ -50,7 +64,7 @@ try
     var platform = new SdlDesktopWindow();
     var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
-    if (gpuProbe)
+    if (gpuProbe || render)
     {
         var target = RuntimeInformation.RuntimeIdentifier;
         if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
@@ -59,7 +73,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = "gpuProbe",
+                @event = render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -67,7 +81,13 @@ try
             return 1;
         }
 
-        return windowHost.RunGpuProbe(new DesktopGpuProbe(platform, target, request), cancellation.Token).ExitCode;
+        var device = new DesktopGpuProbe(platform, target, request);
+        if (render)
+        {
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System, frameLimit);
+            return windowHost.RunRender(device, renderer, cancellation.Token, inputDiagnostics).ExitCode;
+        }
+        return windowHost.RunGpuProbe(device, cancellation.Token).ExitCode;
     }
 
     var report = windowHost.Run(smokeMilliseconds, cycles, cancellation.Token, inputDiagnostics);

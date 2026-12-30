@@ -1,0 +1,375 @@
+using System.Runtime.ExceptionServices;
+using Alpine.Platform.Sdl;
+
+namespace Alpine.Desktop;
+
+internal sealed class DesktopClearRenderer(
+    IDesktopFramePlatform platform, TimeProvider time, int? frameLimit,
+    Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null)
+{
+    private const int FramesInFlight = 3;
+    internal static readonly GpuClearColor ClearColor = new(0.06f, 0.48f, 0.36f, 1f);
+    private readonly FrameResourceLedger ledger = new();
+    private readonly Dictionary<FrameResourceKind, FrameResourceLabel> sessionResources = [];
+    private readonly FrameContext[] contexts = new FrameContext[FramesInFlight];
+    private readonly Queue<FrameContext> pending = new(FramesInFlight);
+    private int nextContext;
+    private bool surfaceDirty = true;
+    private bool restorePending;
+
+    public int? FrameLimit => frameLimit;
+    public long Attempts { get; private set; }
+    public long Presented { get; private set; }
+    public long SkippedMinimized { get; private set; }
+    public long SkippedZeroSize { get; private set; }
+    public long SkippedSuspended { get; private set; }
+    public long SkippedNoDrawable { get; private set; }
+    public long Skipped => SkippedMinimized + SkippedZeroSize + SkippedSuspended + SkippedNoDrawable;
+    public long ResizeEvents { get; private set; }
+    public long MinimizeEvents { get; private set; }
+    public long RestoreEvents { get; private set; }
+    public long RestoredPresentations { get; private set; }
+    public long SurfaceRefreshes { get; private set; }
+    public GpuDrawable? RefreshedSize { get; private set; }
+    public GpuDrawable? PresentedSize { get; private set; }
+    public int ReuseWaits { get; private set; }
+    public int DrainWaits { get; private set; }
+    public int IdleWaits { get; private set; }
+    public double WaitMilliseconds { get; private set; }
+    public bool BackOff { get; private set; }
+    public FrameResourceCounts[] ResourceCounts => ledger.Counts;
+    public FrameResourceLabel[] Outstanding => ledger.Outstanding;
+
+    public void Register(FrameResourceKind kind) => sessionResources.Add(kind, ledger.Create(kind, 1, "desktop"));
+
+    public void Retire(FrameResourceKind kind)
+    {
+        if (sessionResources.Remove(kind, out var label))
+            ledger.Retire(label);
+    }
+
+    public void Start()
+    {
+        platform.SetFramesInFlight(FramesInFlight);
+        for (var index = 0; index < contexts.Length; index++)
+            contexts[index] = new FrameContext(ledger, index);
+    }
+
+    public void WindowChanged(WindowEvent change)
+    {
+        switch (change)
+        {
+            case WindowEvent.Resized or WindowEvent.PixelSizeChanged or WindowEvent.DisplayChanged or WindowEvent.DisplayScaleChanged:
+                ResizeEvents++;
+                break;
+            case WindowEvent.Minimized:
+                MinimizeEvents++;
+                break;
+            case WindowEvent.Restored or WindowEvent.Maximized:
+                RestoreEvents++;
+                restorePending = true;
+                break;
+            case WindowEvent.Suspended or WindowEvent.Resumed:
+                break;
+            default:
+                return;
+        }
+
+        surfaceDirty = true;
+        BackOff = false;
+    }
+
+    public void Render(WindowState state, bool suspended, Func<WindowState> readSurface, Action refreshFormat,
+        CancellationToken cancellation, Action<Exception> finishFailed)
+    {
+        while (pending.TryPeek(out var oldest) && oldest.Fence is { } fence && platform.IsComplete(fence))
+        {
+            pending.Dequeue();
+            oldest.Retire(platform, safeToRelease: true);
+        }
+
+        if (cancellation.IsCancellationRequested)
+            return;
+
+        if (surfaceDirty && !suspended && HasSurface(state))
+            state = readSurface();
+        if (suspended || !HasSurface(state))
+        {
+            Attempts++;
+            if (suspended)
+                SkippedSuspended++;
+            else if (state.Minimized)
+                SkippedMinimized++;
+            else
+                SkippedZeroSize++;
+            surfaceDirty = true;
+            BackOff = true;
+            return;
+        }
+
+        // The circular slot can still be in use only when every slot is pending.
+        if (pending.Count == contexts.Length)
+        {
+            ReuseWaits++;
+            var oldest = pending.Peek();
+            WaitFor(oldest);
+            pending.Dequeue();
+            oldest.Retire(platform, safeToRelease: true);
+            if (cancellation.IsCancellationRequested)
+                return;
+        }
+
+        if (surfaceDirty)
+        {
+            refreshFormat();
+            RefreshedSize = new((uint)state.DrawableWidth, (uint)state.DrawableHeight);
+            SurfaceRefreshes++;
+            surfaceDirty = false;
+            if (cancellation.IsCancellationRequested)
+                return;
+        }
+
+        Attempts++;
+        var commands = platform.AcquireCommands();
+        var context = contexts[nextContext];
+        var commandLabel = context.Begin();
+        GpuDrawable? acquired = null;
+        ExceptionDispatchInfo? failure = null;
+        try
+        {
+            platform.RecordSwapchainClear(commands, ClearColor, out acquired);
+            recordWork?.Invoke(context, commands);
+        }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
+
+        try
+        {
+            // SDL requires submission once a texture is acquired. Work recorded without
+            // a drawable also needs a fence. An empty buffer can be cancelled.
+            if (acquired.HasValue || (recordWork is not null && failure is null))
+            {
+                nextContext = (nextContext + 1) % contexts.Length;
+                pending.Enqueue(context);
+                context.SetFence(platform.Submit(commands), readbacksValid: failure is null);
+            }
+            else
+            {
+                try
+                {
+                    platform.Cancel(commands);
+                }
+                catch
+                {
+                    nextContext = (nextContext + 1) % contexts.Length;
+                    pending.Enqueue(context);
+                    throw;
+                }
+                context.Retire(platform, safeToRelease: true);
+            }
+        }
+        catch (Exception exception) when (failure is not null)
+        {
+            finishFailed(exception);
+        }
+        finally
+        {
+            ledger.Retire(commandLabel);
+        }
+        failure?.Throw();
+
+        BackOff = !acquired.HasValue || !acquired.Value.HasArea;
+        if (BackOff)
+        {
+            if (acquired.HasValue)
+                SkippedZeroSize++;
+            else
+                SkippedNoDrawable++;
+            // SDL can observe a lost drawable before a corresponding window event.
+            surfaceDirty = true;
+            return;
+        }
+
+        Presented++;
+        PresentedSize = acquired;
+        if (restorePending)
+        {
+            RestoredPresentations++;
+            restorePending = false;
+        }
+    }
+
+    public void Drain(Action<Exception> cleanupFailed)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var deviceIdle = false;
+        while (pending.TryDequeue(out var context))
+        {
+            var safeToRelease = deviceIdle;
+            if (!safeToRelease)
+            {
+                try
+                {
+                    if (context.Fence is not { } fence)
+                        WaitForIdle();
+                    else if (!platform.IsComplete(fence))
+                    {
+                        DrainWaits++;
+                        WaitFor(context);
+                    }
+                    safeToRelease = true;
+                }
+                catch (Exception exception)
+                {
+                    Record(exception);
+                    if (context.Fence.HasValue)
+                    {
+                        try
+                        {
+                            WaitForIdle();
+                            safeToRelease = true;
+                        }
+                        catch (Exception idleFailure)
+                        {
+                            Record(idleFailure);
+                        }
+                    }
+                }
+            }
+
+            context.Retire(platform, safeToRelease, Record);
+        }
+
+        foreach (var context in contexts)
+            ledger.Retire(context.Label);
+        failure?.Throw();
+
+        void WaitForIdle()
+        {
+            IdleWaits++;
+            var start = time.GetTimestamp();
+            try
+            {
+                platform.WaitForIdle();
+                deviceIdle = true;
+            }
+            finally
+            {
+                WaitMilliseconds += time.GetElapsedTime(start).TotalMilliseconds;
+            }
+        }
+
+        void Record(Exception exception)
+        {
+            failure ??= ExceptionDispatchInfo.Capture(exception);
+            cleanupFailed(exception);
+        }
+    }
+
+    public static bool HasSurface(WindowState state) =>
+        !state.Minimized && state.DrawableWidth > 0 && state.DrawableHeight > 0;
+
+    private void WaitFor(FrameContext context)
+    {
+        var start = time.GetTimestamp();
+        try
+        {
+            platform.WaitForFence(context.Fence!.Value);
+        }
+        finally
+        {
+            WaitMilliseconds += time.GetElapsedTime(start).TotalMilliseconds;
+        }
+    }
+
+    internal sealed class FrameContext(FrameResourceLedger ledger, int slot)
+    {
+        private readonly string owner = $"frameContext[{slot}]";
+        private readonly List<(FrameResourceLabel Label, Action Release)> transients = [];
+        private readonly List<(FrameResourceLabel Label, Action<bool> Finish)> readbacks = [];
+        private long generation;
+        private FrameResourceLabel fenceLabel;
+        private bool readbacksValid;
+
+        public FrameResourceLabel Label { get; } = ledger.Create(FrameResourceKind.FrameContext, 1, $"frameContext[{slot}]");
+        public GpuFence? Fence { get; private set; }
+
+        public FrameResourceLabel Begin() => ledger.Create(FrameResourceKind.Commands, ++generation, owner);
+
+        public void TrackTransient(Action release) =>
+            transients.Add((ledger.Create(FrameResourceKind.Transient, generation, owner), release));
+
+        public void TrackReadback(Action<bool> finish) =>
+            readbacks.Add((ledger.Create(FrameResourceKind.Readback, generation, owner), finish));
+
+        public void SetFence(GpuFence fence, bool readbacksValid)
+        {
+            Fence = fence;
+            fenceLabel = ledger.Create(FrameResourceKind.Fence, generation, owner);
+            this.readbacksValid = readbacksValid;
+        }
+
+        public void Retire(IDesktopFramePlatform platform, bool safeToRelease, Action<Exception>? cleanupFailed = null)
+        {
+            ExceptionDispatchInfo? failure = null;
+            if (safeToRelease)
+            {
+                foreach (var (label, finish) in readbacks)
+                {
+                    try
+                    {
+                        finish(readbacksValid);
+                        ledger.Retire(label);
+                    }
+                    catch (Exception exception)
+                    {
+                        Record(exception);
+                    }
+                }
+                foreach (var (label, release) in transients)
+                    Release(label, release);
+                readbacks.Clear();
+                transients.Clear();
+            }
+
+            if (Fence is { } fence)
+            {
+                Fence = null;
+                try
+                {
+                    platform.ReleaseFence(fence);
+                    ledger.Retire(fenceLabel);
+                }
+                catch (Exception exception)
+                {
+                    Record(exception);
+                }
+            }
+            readbacksValid = false;
+            failure?.Throw();
+
+            void Release(FrameResourceLabel label, Action release)
+            {
+                try
+                {
+                    release();
+                    ledger.Retire(label);
+                }
+                catch (Exception exception)
+                {
+                    Record(exception);
+                }
+            }
+
+            void Record(Exception exception)
+            {
+                if (cleanupFailed is not null)
+                    cleanupFailed(exception);
+                else
+                    failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
+        }
+    }
+}

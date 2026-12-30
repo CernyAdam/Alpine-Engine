@@ -10,6 +10,8 @@ internal sealed class DesktopWindowHost(
     TimeProvider? simulationTime = null, Func<TimeSpan?>? readSleepBias = null)
 {
     private const int MaxWaitMilliseconds = 100;
+    private const int DrawableRetryMilliseconds = 16;
+    private const int MaxPolledEvents = 64;
     private const int MaxInputSamples = 240;
     private static readonly TimeSpan InputSampleInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan SleepDetectionThreshold = TimeSpan.FromMilliseconds(50);
@@ -27,8 +29,13 @@ internal sealed class DesktopWindowHost(
     public WindowRunReport RunGpuProbe(DesktopGpuProbe probe, CancellationToken cancellation) =>
         Run(null, 1, cancellation, inputDiagnostics: false, consumeAction: null, gpuProbe: probe);
 
+    public WindowRunReport RunRender(DesktopGpuProbe device, DesktopClearRenderer renderer,
+        CancellationToken cancellation, bool inputDiagnostics = false, Action<DesktopAction>? consumeAction = null) =>
+        Run(null, 1, cancellation, inputDiagnostics, consumeAction, device, renderer);
+
     private WindowRunReport Run(int? smokeMilliseconds, int requestedCycles, CancellationToken cancellation,
-        bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopGpuProbe? gpuProbe)
+        bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopGpuProbe? gpuProbe,
+        DesktopClearRenderer? renderer = null)
     {
         var started = timeProvider.GetTimestamp();
         var opened = 0;
@@ -48,11 +55,13 @@ internal sealed class DesktopWindowHost(
                 {
                     platform.InitializeVideo(AppName, Build);
                     videoReferences++;
+                    renderer?.Register(FrameResourceKind.VideoReference);
                 }),
                 () => RunStage("quitVideo", () =>
                 {
                     platform.QuitVideo();
                     videoReferences--;
+                    renderer?.Retire(FrameResourceKind.VideoReference);
                 }));
             var window = new Stage(
                 () => RunStage("createWindow", () =>
@@ -60,34 +69,65 @@ internal sealed class DesktopWindowHost(
                     videoDriver = platform.GetVideoDriver();
                     platform.CreateWindow($"{AppName} — {Build}", 960, 540);
                     opened++;
+                    renderer?.Register(FrameResourceKind.Window);
                 }),
                 () => RunStage("destroyWindow", () =>
                 {
                     platform.DestroyWindow();
                     closed++;
+                    renderer?.Retire(FrameResourceKind.Window);
                 }));
             IRuntimeService[] services = gpuProbe is null ? [video, window] :
             [
                 video, window,
-                new Stage(() => RunStage("createGpuDevice", gpuProbe.CreateDevice),
-                    () => RunStage("destroyGpuDevice", gpuProbe.DestroyDevice)),
-                new Stage(() => RunStage("claimGpuWindow", () => gpuProbe.ClaimWindow(cancellation)),
-                    () => RunStage("releaseGpuWindow", gpuProbe.ReleaseWindow))
+                new Stage(() => RunStage("createGpuDevice", () =>
+                    {
+                        gpuProbe.CreateDevice();
+                        renderer?.Register(FrameResourceKind.Device);
+                    }),
+                    () => RunStage("destroyGpuDevice", () =>
+                    {
+                        gpuProbe.DestroyDevice();
+                        renderer?.Retire(FrameResourceKind.WindowClaim);
+                        renderer?.Retire(FrameResourceKind.Device);
+                    })),
+                new Stage(() => RunStage("claimGpuWindow", () =>
+                    {
+                        gpuProbe.ClaimWindow(cancellation);
+                        if (gpuProbe.OwnsClaim)
+                            renderer?.Register(FrameResourceKind.WindowClaim);
+                    }),
+                    () => RunStage("releaseGpuWindow", () =>
+                    {
+                        gpuProbe.ReleaseWindow();
+                        renderer?.Retire(FrameResourceKind.WindowClaim);
+                    }))
             ];
+            if (renderer is not null)
+            {
+                services =
+                [
+                    .. services, new Stage(() => RunStage("initializeFrames", renderer.Start),
+                        () => renderer.Drain(error => RecordFailure("drainFrames", error)))
+                ];
+            }
             using var host = new RuntimeHost(diagnostics,
                 new FixedStepClock(ticksPerSecond: 60, maxTicksPerFrame: 8, simulationTime ?? timeProvider), services);
 
             reason = WindowExitReason.Cancelled;
             if (host.Start(cancellation))
             {
-                var stage = gpuProbe is null ? "pumpWindow" : "inspectSwapchain";
+                var stage = renderer is not null ? "renderFrame" : gpuProbe is null ? "pumpWindow" : "inspectSwapchain";
+                Exception? finishFailure = null;
                 try
                 {
                     var initial = Observe(null);
-                    if (gpuProbe is null)
+                    if (gpuProbe is null || renderer is not null)
                     {
                         reason = Pump(host, initial, smokeMilliseconds, cancellation, Observe,
-                            diagnostics.OperationId, cycle, inputDiagnostics, consumeAction);
+                            diagnostics.OperationId, cycle, inputDiagnostics, consumeAction, renderer,
+                            gpuProbe is null ? null : gpuProbe.InspectSwapchain,
+                            error => finishFailure = error);
                     }
                     else
                     {
@@ -99,6 +139,8 @@ internal sealed class DesktopWindowHost(
                 catch (Exception exception)
                 {
                     RecordFailure(stage, exception);
+                    if (finishFailure is not null)
+                        RecordFailure("finishFrame", finishFailure);
                     reason = WindowExitReason.Failed;
                 }
             }
@@ -107,7 +149,7 @@ internal sealed class DesktopWindowHost(
             if (host.ExitCode != 0)
                 reason = WindowExitReason.Failed;
 
-            if (gpuProbe is not null)
+            if (gpuProbe is not null && renderer is null)
             {
                 const string unavailable = "unavailable";
                 WriteDiagnostic(new
@@ -143,6 +185,50 @@ internal sealed class DesktopWindowHost(
                         gpuDevices = gpuProbe.OwnsDevice ? 1 : 0,
                         gpuWindowClaims = gpuProbe.OwnsClaim ? 1 : 0
                     }
+                });
+            }
+
+            if (renderer is not null && gpuProbe is not null)
+            {
+                WriteDiagnostic(new
+                {
+                    severity = reason == WindowExitReason.Failed ? "error" : "information",
+                    subsystem = "graphics",
+                    @event = "renderSummary",
+                    build = Build,
+                    operationId = diagnostics.OperationId,
+                    host = "desktop",
+                    utc = DateTimeOffset.UtcNow,
+                    gpuProbe.Target,
+                    reason,
+                    requestedDriver = gpuProbe.Request.Driver,
+                    actualDriver = gpuProbe.DeviceInfo?.Driver ?? "unavailable",
+                    adapter = gpuProbe.DeviceInfo?.Adapter ?? "unavailable",
+                    sdlDebugMode = gpuProbe.DeviceCreated ? gpuProbe.Request.DebugMode ? "enabled" : "disabled" : "unavailable",
+                    nativeValidation = "unavailable",
+                    swapchainFormat = gpuProbe.Swapchain?.Format ?? "unavailable",
+                    clearColor = DesktopClearRenderer.ClearColor,
+                    renderer.FrameLimit,
+                    renderer.Attempts,
+                    renderer.Presented,
+                    renderer.Skipped,
+                    renderer.SkippedMinimized,
+                    renderer.SkippedZeroSize,
+                    renderer.SkippedSuspended,
+                    renderer.SkippedNoDrawable,
+                    renderer.ResizeEvents,
+                    renderer.MinimizeEvents,
+                    renderer.RestoreEvents,
+                    renderer.RestoredPresentations,
+                    renderer.SurfaceRefreshes,
+                    renderer.RefreshedSize,
+                    renderer.PresentedSize,
+                    renderer.ReuseWaits,
+                    renderer.DrainWaits,
+                    renderer.IdleWaits,
+                    renderer.WaitMilliseconds,
+                    renderer.ResourceCounts,
+                    outstandingOwnedResources = renderer.Outstanding
                 });
             }
 
@@ -232,7 +318,8 @@ internal sealed class DesktopWindowHost(
 
     private WindowExitReason Pump(RuntimeHost host, WindowState initial, int? smokeMilliseconds,
         CancellationToken cancellation, Func<WindowChanged, WindowState> observe, Guid operationId, int cycle,
-        bool inputDiagnostics, Action<DesktopAction>? consumeAction)
+        bool inputDiagnostics, Action<DesktopAction>? consumeAction, DesktopClearRenderer? renderer,
+        Action? refreshFormat, Action<Exception> finishFailed)
     {
         var started = timeProvider.GetTimestamp();
         var transform = new WindowPointerTransform(initial);
@@ -244,6 +331,7 @@ internal sealed class DesktopWindowHost(
         IDisposable? minimizePause = null;
         IDisposable? suspendPause = null;
         var previousSleepBias = readSleepBias?.Invoke();
+        Func<WindowState> readSurface = platform.ReadWindowState;
         var detectedSleeps = 0;
         var suspendEvents = 0;
         var resumeEvents = 0;
@@ -259,6 +347,8 @@ internal sealed class DesktopWindowHost(
             while (!cancellation.IsCancellationRequested)
             {
                 var waitMilliseconds = MaxWaitMilliseconds;
+                if (renderer is not null && !suspended && DesktopClearRenderer.HasSurface(transform.Surface))
+                    waitMilliseconds = renderer.BackOff ? DrawableRetryMilliseconds : 0;
                 if (smokeMilliseconds is int lifetime)
                 {
                     var remaining = lifetime - timeProvider.GetElapsedTime(started).TotalMilliseconds;
@@ -267,7 +357,7 @@ internal sealed class DesktopWindowHost(
                     waitMilliseconds = (int)Math.Ceiling(Math.Min(remaining, MaxWaitMilliseconds));
                 }
 
-                var item = platform.WaitForEvent(waitMilliseconds);
+                var item = waitMilliseconds > 0 ? platform.WaitForEvent(waitMilliseconds) : null;
                 if (cancellation.IsCancellationRequested)
                     break;
 
@@ -283,47 +373,23 @@ internal sealed class DesktopWindowHost(
                     previousSleepBias = sleepBias;
                 }
 
-                if (item is WindowChanged change)
-                {
-                    switch (change.Change)
-                    {
-                        case WindowEvent.Quit:
-                            return WindowExitReason.QuitRequested;
-                        case WindowEvent.CloseRequested:
-                            return WindowExitReason.WindowClosed;
-                        case WindowEvent.FocusLost:
-                        case WindowEvent.FocusGained:
-                            focused = change.Change == WindowEvent.FocusGained;
-                            SetPause(ref focusPause, !focused);
-                            break;
-                        case WindowEvent.Minimized:
-                        case WindowEvent.Restored:
-                        case WindowEvent.Maximized:
-                            minimized = change.Change == WindowEvent.Minimized;
-                            SetPause(ref minimizePause, minimized);
-                            break;
-                        case WindowEvent.Suspended when !suspended:
-                            suspended = true;
-                            suspendEvents++;
-                            host.Clock.RebaseWallTime();
-                            SetPause(ref suspendPause, true);
-                            break;
-                        case WindowEvent.Resumed:
-                            resumeEvents++;
-                            Deliver(input.SetAcceptingInput(false, change.Stamp));
-                            suspended = false;
-                            host.Clock.RebaseWallTime();
-                            SetPause(ref suspendPause, false);
-                            break;
-                    }
+                if (HandleEvent(item) is { } exit)
+                    return exit;
 
-                    transform = new WindowPointerTransform(observe(change));
-                    UpdateInput(change.Stamp);
-                }
-                else if (item is DesktopInput inputEvent)
+                if (renderer is not null)
                 {
-                    Deliver(input.Handle(inputEvent, transform));
+                    for (var index = 0; index < MaxPolledEvents && !cancellation.IsCancellationRequested &&
+                        platform.TryPollEvent(out item); index++)
+                    {
+                        if (cancellation.IsCancellationRequested)
+                            break;
+                        if (HandleEvent(item) is { } pollExit)
+                            return pollExit;
+                    }
                 }
+
+                if (cancellation.IsCancellationRequested)
+                    break;
 
                 host.AdvanceFrame(static _ => { });
                 if (host.ExitCode != 0)
@@ -331,6 +397,19 @@ internal sealed class DesktopWindowHost(
                 if (inputDiagnostics && sampleCount < MaxInputSamples &&
                     timeProvider.GetElapsedTime(lastSample) >= InputSampleInterval)
                     Sample("inputSnapshot");
+
+                if (renderer is not null)
+                {
+                    renderer.Render(transform.Surface, suspended, readSurface, refreshFormat!, cancellation, finishFailed);
+                    if (cancellation.IsCancellationRequested)
+                        break;
+                    if (renderer.FrameLimit == renderer.Attempts)
+                    {
+                        if (renderer.Presented == 0)
+                            throw new WindowPlatformException("presentClearFrame", "The bounded render loop did not present a frame.");
+                        return WindowExitReason.FrameLimitReached;
+                    }
+                }
             }
             return WindowExitReason.Cancelled;
         }
@@ -340,6 +419,53 @@ internal sealed class DesktopWindowHost(
             suspendPause?.Dispose();
             minimizePause?.Dispose();
             focusPause?.Dispose();
+        }
+
+        WindowExitReason? HandleEvent(DesktopEvent? item)
+        {
+            if (item is WindowChanged change)
+            {
+                switch (change.Change)
+                {
+                    case WindowEvent.Quit:
+                        return WindowExitReason.QuitRequested;
+                    case WindowEvent.CloseRequested:
+                        return WindowExitReason.WindowClosed;
+                    case WindowEvent.FocusLost:
+                    case WindowEvent.FocusGained:
+                        focused = change.Change == WindowEvent.FocusGained;
+                        SetPause(ref focusPause, !focused);
+                        break;
+                    case WindowEvent.Minimized:
+                    case WindowEvent.Restored:
+                    case WindowEvent.Maximized:
+                        minimized = change.Change == WindowEvent.Minimized;
+                        SetPause(ref minimizePause, minimized);
+                        break;
+                    case WindowEvent.Suspended when !suspended:
+                        suspended = true;
+                        suspendEvents++;
+                        host.Clock.RebaseWallTime();
+                        SetPause(ref suspendPause, true);
+                        break;
+                    case WindowEvent.Resumed:
+                        resumeEvents++;
+                        Deliver(input.SetAcceptingInput(false, change.Stamp));
+                        suspended = false;
+                        host.Clock.RebaseWallTime();
+                        SetPause(ref suspendPause, false);
+                        break;
+                }
+
+                transform = new WindowPointerTransform(observe(change));
+                renderer?.WindowChanged(change.Change);
+                UpdateInput(change.Stamp);
+            }
+            else if (item is DesktopInput inputEvent)
+            {
+                Deliver(input.Handle(inputEvent, transform));
+            }
+            return null;
         }
 
         void SetPause(ref IDisposable? lease, bool paused)
@@ -428,7 +554,7 @@ internal sealed class DesktopWindowHost(
     }
 }
 
-internal enum WindowExitReason { TimedOut, WindowClosed, QuitRequested, Cancelled, Failed, ProbeCompleted }
+internal enum WindowExitReason { TimedOut, WindowClosed, QuitRequested, Cancelled, Failed, ProbeCompleted, FrameLimitReached }
 
 internal sealed record OwnedWindowHandles(int Windows, int VideoSubsystemReferences);
 

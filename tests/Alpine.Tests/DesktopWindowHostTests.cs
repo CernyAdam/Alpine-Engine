@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Alpine.Tests;
 
 [TestClass]
-public sealed class DesktopWindowHostTests
+public sealed partial class DesktopWindowHostTests
 {
     [TestMethod]
     [Timeout(5000)]
@@ -494,7 +494,7 @@ public sealed class DesktopWindowHostTests
         public override long GetTimestamp() => Milliseconds;
     }
 
-    private sealed class FakePlatform(WindowTime time) : IDesktopWindowPlatform, IDesktopGpuPlatform
+    private sealed partial class FakePlatform(WindowTime time) : IDesktopWindowPlatform, IDesktopGpuPlatform, IDesktopFramePlatform
     {
         private readonly int ownerThread = Environment.CurrentManagedThreadId;
         private bool video;
@@ -594,7 +594,8 @@ public sealed class DesktopWindowHostTests
         {
             Assert.IsTrue(gpuClaim);
             Record("swapchain");
-            return new GpuSwapchainInfo(ColorTargetSupported ? "B8G8R8A8Unorm" : "Invalid", ColorTargetSupported);
+            return new GpuSwapchainInfo(ColorTargetSupported ? FormatForState?.Invoke(State) ?? "B8G8R8A8Unorm" : "Invalid",
+                ColorTargetSupported);
         }
 
         public void ReleaseWindowFromGpu()
@@ -647,6 +648,27 @@ public sealed class DesktopWindowHostTests
 
             time.Milliseconds += timeoutMilliseconds;
             return null;
+        }
+
+        public bool TryPollEvent(out DesktopEvent? item)
+        {
+            Assert.IsTrue(window);
+            Record("poll");
+            if (Events.TryDequeue(out var next))
+            {
+                time.Milliseconds += next.Milliseconds ?? 0;
+                State = next.State;
+                if (next.Event is WindowChanged { Change: WindowEvent.None })
+                {
+                    item = null;
+                    return true;
+                }
+                item = next.Event;
+                return item is not null;
+            }
+
+            item = null;
+            return false;
         }
 
         private void Record(string call)

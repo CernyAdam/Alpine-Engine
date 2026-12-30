@@ -9,6 +9,8 @@ public interface IDesktopWindowPlatform
     void DestroyWindow();
     WindowState ReadWindowState();
     DesktopEvent? WaitForEvent(int timeoutMilliseconds);
+    // True means a native event was consumed. Unhandled events translate to null.
+    bool TryPollEvent(out DesktopEvent? item);
     void SetTextInput(bool enabled);
     void SetPointerCapture(bool enabled);
 }
