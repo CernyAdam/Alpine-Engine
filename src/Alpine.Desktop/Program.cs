@@ -8,6 +8,7 @@ using Alpine.Runtime;
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
     "[--input-diagnostics] --render [--frames <1-60000>] | " +
     "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
+    "--triangle-reload <fixture-directory> | " +
     "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -20,10 +21,11 @@ if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"
     return RunDiagnostics(args.Length == 2);
 
 var gpuProbe = args is ["--gpu-probe"];
-var triangle = args is ["--triangle", ..];
+var reload = args is ["--triangle-reload", var fixture] && !string.IsNullOrWhiteSpace(fixture) ? fixture : null;
+var triangle = args is ["--triangle", ..] || reload is not null;
 string? shaderDirectory = null;
 var exercise = TriangleExercise.None;
-if (triangle && !ReadTriangleOptions(args.AsSpan(1), out shaderDirectory, out exercise))
+if (triangle && reload is null && !ReadTriangleOptions(args.AsSpan(1), out shaderDirectory, out exercise))
 {
     Console.Error.WriteLine(Usage);
     return 1;
@@ -94,7 +96,7 @@ try
         if (triangle)
         {
             var probe = new DesktopTriangleProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
-                exercise, Path.Combine("artifacts", "e2-04"));
+                exercise, Path.Combine("artifacts", reload is null ? "e2-04" : "e2-05"), reload);
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System, DesktopTriangleProbe.FrameLimit, triangle: probe);
             return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
         }

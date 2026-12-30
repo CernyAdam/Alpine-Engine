@@ -24,6 +24,12 @@ PATH_PATTERN = r"[a-z0-9_][a-z0-9_.-]*(?:/[a-z0-9_][a-z0-9_.-]*)*"
 INCLUDE = re.compile(r'^\s*#\s*include\b(.*)$', re.MULTILINE)
 
 
+class ShaderStageError(CookError):
+    def __init__(self, source, entry, stage, target, cause):
+        super().__init__(f"{source} entry {entry} stage {stage} target {target}: {cause}")
+        self.source, self.entry, self.stage = source, entry, stage
+
+
 def encoded(data):
     return (json.dumps(data, sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
 
@@ -179,7 +185,7 @@ def build_stage(shader, target, profiles, dxc, cross, work, candidate, dependenc
             bindings, pairs = reflect_msl(msl.decode("utf-8"), entry, stage)
         compare(shader, bindings, pairs, layer=fmt.upper())
     except (CookError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
-        raise CookError(f"{shader['source']} entry {entry} stage {stage} target {target}: {error}") from error
+        raise ShaderStageError(shader["source"], entry, stage, target, error) from error
     counts = {"numSamplers": len(pairs), "numStorageTextures": 0, "numStorageBuffers": 0,
               "numUniformBuffers": sum(row["kind"] == "uniformBuffer" for row in bindings)}
     return {"id": shader["id"], "source": shader["source"], "entry": entry, "stage": stage,
@@ -247,7 +253,7 @@ def cook(args):
             else:
                 candidate.rename(installed)
             pointer.replace(target_dir / "current.json")
-    print(target_dir.relative_to(ROOT).as_posix() + f"/sets/{key}/manifest.json")
+    return target_dir.relative_to(ROOT).as_posix() + f"/sets/{key}/manifest.json"
 
 
 def main():
@@ -258,7 +264,7 @@ def main():
     parser.add_argument("--dxc", default="dxc")
     parser.add_argument("--spirv-cross", default="spirv-cross")
     try:
-        cook(parser.parse_args())
+        print(cook(parser.parse_args()))
         return 0
     except (CookError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         print(f"shader cook failed: {error}", file=sys.stderr)

@@ -3,7 +3,7 @@ namespace Alpine.Platform.Sdl;
 public interface IDesktopTrianglePlatform
 {
     nint CreateTriangleShader(GpuTriangleShader shader);
-    nint CreateTrianglePipeline(nint vertex, nint fragment);
+    nint CreateTrianglePipeline(nint vertex, nint fragment, GpuTrianglePipelineState state);
     nint CreateTriangleTarget(GpuTriangleTarget target);
     nint CreateTriangleDownload(int byteCount);
     void RecordTriangle(GpuCommands commands, nint pipeline, nint texture, GpuTriangleTarget target,
@@ -22,4 +22,13 @@ public sealed record GpuTriangleShader(
 public readonly record struct GpuTriangleTarget(int Width, int Height, int RowPitchBytes)
 {
     public int DownloadBytes => checked(RowPitchBytes * Height);
+}
+
+// The procedural triangle currently exercises one graphics configuration. Keeping the full state in
+// the descriptor prevents future permutations from aliasing that pipeline in the device cache.
+public readonly record struct GpuTrianglePipelineState(ulong VariantBits, string VertexLayout, string Depth,
+    string Blend, string Cull, int SampleCount, string ColorFormat, string? DepthFormat)
+{
+    public static GpuTrianglePipelineState Default =>
+        new(0, "procedural", "disabled", "opaque", "none", 1, "B8G8R8A8Unorm", null);
 }

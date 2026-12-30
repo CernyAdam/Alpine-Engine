@@ -57,10 +57,12 @@ internal static class TrianglePixels
         return rgba;
     }
 
-    public static TriangleSample[] Compare(byte[] rgba, bool wrongExpectation) =>
+    public static TriangleSample[] Compare(byte[] rgba, bool wrongExpectation, bool swapRedBlue = false) =>
         Coordinates.Select(point =>
         {
             var expected = Expected(point.X, point.Y, point.Interior);
+            if (swapRedBlue && point.Interior)
+                (expected[0], expected[2]) = (expected[2], expected[0]);
             if (wrongExpectation && point.Name == "upper")
                 expected[0] = 255;
 

@@ -8,6 +8,8 @@ namespace Alpine.Desktop;
 internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
     TriangleShaderArtifact Vertex, TriangleShaderArtifact Fragment)
 {
+    internal const int UniformSlot = 0;
+
     public static TriangleShaderSet Load(string directory, string target)
     {
         var (formatName, format) = target switch
@@ -58,11 +60,14 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
                     numSamplers = 0, numStorageTextures = 0, numStorageBuffers = 0, numUniformBuffers = uniformCount
                 }), location);
                 var binding = format == GpuShaderFormats.Msl ? "buffer(0)" : "b0,space3";
+                var bindings = record.GetProperty("bindings");
+                if (fragment && bindings.GetArrayLength() == 1 && bindings[0].TryGetProperty("slot", out var slot))
+                    CheckUniformSlot(slot.GetInt32(), $"{location} triangle.hlsl");
                 Require(record, "bindings", JsonSerializer.SerializeToElement(fragment ? new[]
                 {
                     new
                     {
-                        name = "TriangleColor", kind = "uniformBuffer", slot = 0, count = 1, access = "read",
+                        name = "TriangleColor", kind = "uniformBuffer", slot = UniformSlot, count = 1, access = "read",
                         binding, size = 32, members = new[]
                         {
                             new { name = "Tint", type = "float4", offset = 0, size = 16 },
@@ -91,6 +96,12 @@ internal sealed record TriangleShaderSet(string Key, string ManifestSha256,
             throw Failure($"Could not load the {target} cooked shader set from {directory}: {exception.Message} " +
                 "Cook the matching target first or pass its directory with --shader-dir.");
         }
+    }
+
+    internal static void CheckUniformSlot(int observed, string location)
+    {
+        if (observed != UniformSlot)
+            throw Failure($"{location}: TriangleColor expected slot {UniformSlot}, observed slot {observed}.");
     }
 
     private static void CheckIdentity(JsonElement root, string target, string key, string file)

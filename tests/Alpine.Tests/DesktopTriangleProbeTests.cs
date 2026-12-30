@@ -219,6 +219,8 @@ public sealed partial class DesktopWindowHostTests
 
     private sealed partial class FakePlatform : IDesktopTrianglePlatform
     {
+        private int pipelineAttempts;
+        private int shadersCreated;
         private int downloadFrame;
         private byte[] triangleBytes = [];
         public bool AllowUnsignaledTriangleFenceRelease { get; init; }
@@ -227,13 +229,13 @@ public sealed partial class DesktopWindowHostTests
         public nint CreateTriangleShader(GpuTriangleShader shader)
         {
             Record(shader.Fragment ? "triangleFragment" : "triangleVertex");
-            return shader.Fragment ? 12 : 11;
+            return 10 + ++shadersCreated;
         }
 
-        public nint CreateTrianglePipeline(nint vertex, nint fragment)
+        public nint CreateTrianglePipeline(nint vertex, nint fragment, GpuTrianglePipelineState state)
         {
-            Record("trianglePipeline");
-            return 13;
+            Record($"trianglePipeline:{++pipelineAttempts}");
+            return 100 + pipelineAttempts;
         }
 
         public nint CreateTriangleTarget(GpuTriangleTarget target)
@@ -284,7 +286,7 @@ public sealed partial class DesktopWindowHostTests
         }
 
         public void ReleaseTriangleShader(nint shader) => Record($"releaseTriangleShader:{shader}");
-        public void ReleaseTrianglePipeline(nint pipeline) => Record("releaseTrianglePipeline");
+        public void ReleaseTrianglePipeline(nint pipeline) => Record($"releaseTrianglePipeline:{pipeline}");
         public void ReleaseTriangleTarget(nint texture) => Record("releaseTriangleTarget");
         public void ReleaseTriangleDownload(nint download) => Record("releaseTriangleDownload");
 

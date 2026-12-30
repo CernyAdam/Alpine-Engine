@@ -30,9 +30,11 @@ public sealed partial class SdlDesktopWindow : IDesktopTrianglePlatform
             $"Could not load {shader.Entry} ({format}, {info.Stage}, {info.NumUniformBuffers} uniform buffers).");
     }
 
-    public nint CreateTrianglePipeline(nint vertex, nint fragment)
+    public nint CreateTrianglePipeline(nint vertex, nint fragment, GpuTrianglePipelineState state)
     {
         RequireOwnerThread();
+        if (state != GpuTrianglePipelineState.Default)
+            throw new WindowPlatformException("createTrianglePipeline", $"Unsupported triangle pipeline state {state}.");
         var info = new SDL.GPUGraphicsPipelineCreateInfo
         {
             VertexShader = vertex,

@@ -8,6 +8,7 @@ internal sealed class DesktopClearRenderer(
     Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null, DesktopTriangleProbe? triangle = null)
 {
     private const int FramesInFlight = 3;
+    private static long nextDeviceGeneration;
     internal static readonly GpuClearColor ClearColor = new(0.06f, 0.48f, 0.36f, 1f);
     private readonly FrameResourceLedger ledger = new();
     private readonly Dictionary<FrameResourceKind, FrameResourceLabel> sessionResources = [];
@@ -16,6 +17,9 @@ internal sealed class DesktopClearRenderer(
     private int nextContext;
     private bool surfaceDirty = true;
     private bool restorePending;
+
+    internal FrameResourceLedger Ledger => ledger;
+    internal long DeviceGeneration => sessionResources[FrameResourceKind.Device].Generation;
 
     public DesktopTriangleProbe? Triangle => triangle;
     public int? FrameLimit => frameLimit;
@@ -41,7 +45,11 @@ internal sealed class DesktopClearRenderer(
     public FrameResourceCounts[] ResourceCounts => ledger.Counts;
     public FrameResourceLabel[] Outstanding => ledger.Outstanding;
 
-    public void Register(FrameResourceKind kind) => sessionResources.Add(kind, ledger.Create(kind, 1, "desktop"));
+    public void Register(FrameResourceKind kind)
+    {
+        var generation = kind == FrameResourceKind.Device ? Interlocked.Increment(ref nextDeviceGeneration) : 1;
+        sessionResources.Add(kind, ledger.Create(kind, generation, "desktop"));
+    }
 
     public void Retire(FrameResourceKind kind)
     {
@@ -130,6 +138,7 @@ internal sealed class DesktopClearRenderer(
                 return;
         }
 
+        triangle?.BeforeFrame();
         Attempts++;
         var commands = platform.AcquireCommands();
         var context = contexts[nextContext];
@@ -145,7 +154,7 @@ internal sealed class DesktopClearRenderer(
             }
             else
             {
-                triangle.Record(context, commands, new(Attempts, sessionResources[FrameResourceKind.Device].Generation),
+                triangle.Record(context, commands, new(Attempts, DeviceGeneration),
                     out acquired);
             }
         }
@@ -325,8 +334,8 @@ internal sealed class DesktopClearRenderer(
 
         public FrameResourceLabel Begin() => ledger.Create(FrameResourceKind.Commands, ++generation, owner);
 
-        public void TrackTransient(Action release) =>
-            transients.Add((ledger.Create(FrameResourceKind.Transient, generation, owner), release));
+        public void TrackTransient(Action release, FrameResourceKind kind = FrameResourceKind.Transient) =>
+            transients.Add((ledger.Create(kind, generation, owner), release));
 
         public void TrackReadback(Action<bool> finish) =>
             readbacks.Add((ledger.Create(FrameResourceKind.Readback, generation, owner), finish));

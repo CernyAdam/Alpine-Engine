@@ -17,6 +17,8 @@
     <Compile Include="../../src/Alpine.Desktop/DesktopGpuProbe.cs" Link="DesktopGpuProbe.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopClearRenderer.cs" Link="DesktopClearRenderer.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopTriangleProbe.cs" Link="DesktopTriangleProbe.cs" />
+    <Compile Include="../../src/Alpine.Desktop/TrianglePipelineCache.cs" Link="TrianglePipelineCache.cs" />
+    <Compile Include="../../src/Alpine.Desktop/TriangleReloadFixture.cs" Link="TriangleReloadFixture.cs" />
     <Compile Include="../../src/Alpine.Desktop/TrianglePixels.cs" Link="TrianglePixels.cs" />
     <Compile Include="../../src/Alpine.Desktop/TriangleShaderSet.cs" Link="TriangleShaderSet.cs" />
     <Compile Include="../../src/Alpine.Platform.Sdl/IDesktopTrianglePlatform.cs" Link="IDesktopTrianglePlatform.cs" />

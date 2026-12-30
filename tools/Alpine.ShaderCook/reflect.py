@@ -7,6 +7,13 @@ class CookError(Exception):
     pass
 
 
+class BindingSlotMismatch(CookError):
+    def __init__(self, layer, kind, name, expected, observed):
+        super().__init__(f"{layer} {kind} slot {expected} ({name}) binding: expected slot {expected}, observed slot {observed}")
+        self.layer, self.name = layer, name
+        self.expected, self.observed = expected, observed
+
+
 KINDS = {"uniformBuffer": "read", "sampledTexture2D": "read", "sampler": "sample"}
 REGISTER = {"uniformBuffer": "b", "sampledTexture2D": "t", "sampler": "s"}
 METAL_TABLE = {"uniformBuffer": "buffer", "sampledTexture2D": "texture", "sampler": "sampler"}
@@ -94,6 +101,8 @@ def compare(shader, bindings, pairs=None, *, layer):
         if expected is None or actual is None:
             require_equal(location, expected, actual)
         slot, kind = expected["slot"], expected["kind"]
+        if slot != actual["slot"]:
+            raise BindingSlotMismatch(layer, kind, name, slot, actual["slot"])
         space = RESOURCE_SPACE[shader["stage"]] + (kind == "uniformBuffer")
         if layer == "MSL":
             physical = f"{METAL_TABLE[kind]}({slot})"
@@ -103,7 +112,7 @@ def compare(shader, bindings, pairs=None, *, layer):
             spirv_slot = slot + SAMPLER_SHIFT if kind == "sampler" else slot
             physical = f"set {space} binding {spirv_slot}"
         require_equal(f"{location} binding", physical, actual["binding"])
-        for field in ("kind", "count", "access", "slot"):
+        for field in ("kind", "count", "access"):
             require_equal(f"{location} {field}", expected[field], actual[field])
         if kind == "uniformBuffer":
             expected_members = {member["name"]: member for member in expected["members"]}
