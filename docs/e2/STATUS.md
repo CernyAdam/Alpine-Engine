@@ -7,7 +7,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-01 | Passed | 61 tests passed. Native Apple M3 Metal device and window claim passed with a 1920 × 1080 `B8G8R8A8Unorm` swapchain and zero outstanding owned resources. Native Direct3D 12 remains pending. |
 | E2-02 | Passed | 73 tests passed. Native Metal presented 120 clear frames and resumed presentation after resize and minimize in a second run. Both runs ended with zero outstanding owned resources. Native Direct3D 12 remains pending. |
 | E2-03 | Passed | Two clean cooks matched for DXIL and MSL. Reflection and failure checks passed on both targets. Native shader and pipeline checks follow in E2-04. [Cook guide](shader-cook.md) |
-| E2-04 | Pending | Triangle and fenced readback |
+| E2-04 | Passed | Apple M3 Metal presented 120 frames. Five fenced RGBA samples matched exactly and closing with a queued readback retired every owner. 87 tests passed. Native Direct3D 12 remains pending. [Run guide](triangle-readback.md) |
 | E2-05 | Pending | A04 live pipeline replacement |
 | E2-06 | Pending | Indexed cube, depth and projection |
 | E2-07 | Pending | Material sphere and texture checks |
@@ -149,3 +149,43 @@ Append a dated entry for each run below.
 
 - Native Windows E2-01/E2-02 coverage remains pending. Native shader loading, graphics pipeline creation and fenced triangle readback on both backends belong to E2-04. Xcode 27.3 (27C47) reported the optional Metal Toolchain missing when queried with `xcrun metal --version` (exit 1). The published Metal payload is MSL source.
 - Next action is [E2-04 · Draw a triangle and verify GPU readback](prompts/04-triangle.md).
+
+### E2-04 · 2026-12-30
+
+- Tested uncommitted E2-04 changes over `7a28ec26b0acc8bea3c01f0a6c0c50b7c394453f` from a clean working tree on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405, .NET 10.0.16 and packaged SDL 3.4.20. Physical Windows x64 automation and A01/A02 remain open under E1-09-Win and block the E1 audit. The local E1 prerequisites passed. [E1 acceptance](../e1/ACCEPTANCE.md)
+- Added the bounded Desktop `--triangle` mode in `src/Alpine.Desktop/Program.cs`, the runtime shader set loader in `TriangleShaderSet.cs`, and the session and capture in `DesktopTriangleProbe.cs` and `TrianglePixels.cs`. Updated the owner-thread host, three-frame renderer and ownership ledger in `DesktopWindowHost.cs`, `DesktopClearRenderer.cs` and `FrameResources.cs`. Added `IDesktopTrianglePlatform.cs` and `SdlDesktopWindow.Triangle.cs` in the SDL project, and reused swapchain acquisition and clear-pass recording in `SdlDesktopWindow.Frame.cs`. Added `DesktopTriangleProbeTests.cs`, extended the shared frame fake in `DesktopClearRendererTests.cs` and linked the managed sources in `Alpine.Tests.csproj`. Added the [native run guide](triangle-readback.md).
+- Verified E2-03 in the checkout with the pinned tools. Both verifier commands exited 0. For each target the two clean cooks matched and invalid shaders, layouts and missing-tool cases exited 1 while preserving the previous set. The packaged macOS arm64 and Windows x64 SDL binaries both exposed the 27 inspected triangle and frame entry points. The runtime verifies schema, target, key, backend format, shader stages, SDL resource counts, the fragment uniform binding and byte layout, and payload sizes and SHA-256 digests before creating either shader. [Shader cook guide](shader-cook.md)
+
+  ```sh
+  shader_tools=artifacts/e2-03/toolchain
+  dxc="$shader_tools/dxc-macos/MacOS/bin/dxc"
+  spirv_cross="$shader_tools/spirv-cross-build/spirv-cross"
+  python3 tools/Alpine.ShaderCook/verify.py --target win-x64 --dxc "$dxc"
+  python3 tools/Alpine.ShaderCook/verify.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  ```
+
+- An initial sandboxed build stalled and exited 1 after cancellation. The baseline and full E1 verifier exited 0 with normal process and VSTest listener access. The final Release build had zero warnings and errors. The focused run passed 14 tests covering padded BGRA rows, uniform member offsets, stale identities, invalid target and stage metadata, a corrupted payload, delayed fences, close during readback, both pixel failures, timeout, empty capture and failed submission. The full suite passed 87 with zero failures and skips. The isolated replay matched the reference, with SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` and final state fingerprint `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The E1 verifier passed its eight automated checks and reported its three interactive modes as `manualOptInRequired`. Its summary is `artifacts/e1-verify/7a3ee484697442b594a884452c823c90.json`.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName~Triangle' -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  git diff --check
+  dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64
+  ```
+
+- Ran the following on the native graphical desktop under 30-second per-command watchdogs with `SDL_GPU_DRIVER`, `SDL_VIDEO_DRIVER` and `SDL_VIDEODRIVER` unset. SDL selected Cocoa and the requested `metal` driver on Apple M3, with SDL debug mode enabled and native validation reported unavailable. The clear regression and triangle modes presented 120 frames each at 1920 × 1080 with a `B8G8R8A8Unorm` swapchain, and both exited 0. The triangle used the MSL key `15b940f6d10d2267c4c9c4d64e34562b807eb684d7ef7d8caab6310d8790dc6d` and manifest SHA-256 `89635b73613bb56204765c6d191f26f4029de2a38727375c5c1c59cd4febfa03`. The DXIL key for the pending Windows run is `44f13b661036df4bd7b59534221c56823ffd02af1b4d07fbef76aa62192618ab` with manifest SHA-256 `f0611b7770f4e9a33369ba74a38171f91359952a71a5876bd7bccb9261156bf7`.
+
+  ```text
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --render --frames 120
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --triangle
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --triangle --exercise close-after-queue
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --triangle --exercise wrong-uniform
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --triangle --exercise wrong-expectation
+  dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --triangle --shader-dir artifacts/shaders/win-x64
+  ```
+
+- Frame 1 on device generation 1 produced a 300 × 180 offscreen `B8G8R8A8Unorm` capture with top-left rows and 1,280-byte download pitch. All five independently calculated linear RGBA samples matched exactly, with maximum error 0 against the limit of 2 byte values per channel. The queued-close run exited 0 with `windowClosed`, one presented frame, a pending readback at loop exit and the same PNG bytes. Both runs retired all owners. The wrong-uniform, wrong-expectation and wrong-target runs each exited 1 and retired all owners. The swapped uniform produced a maximum error of 161. The changed expectation produced a maximum error of 219. The wrong target reported the expected `osx-arm64` and observed `win-x64` before allocating shaders or a pipeline. The positive summaries and PNGs are under `artifacts/e2-04/b6fc49c27c4a4f69af60002f78569d84/` and `artifacts/e2-04/7dbe6e8e73b44550acf2da8357044eb9/`. An independent PNG check verified dimensions, chunk CRCs, gamma metadata and the sample bytes against both summaries. The positive PNG SHA-256 is `70882184cfe12e8c97eceb30dfbe33c68ed39fe3a02f96206d383cda56325e2e`. Raw logs and the independent capture check are under `artifacts/e2-04/`.
+- **Next action** is to run the [same triangle and queued-close commands](triangle-readback.md) on a physical Windows x64 Direct3D 12 desktop, capture the driver and pixel evidence, and compare the results with Metal before [E2-05](prompts/05-reload.md). Native Direct3D 12 and cross-driver comparison remain pending.

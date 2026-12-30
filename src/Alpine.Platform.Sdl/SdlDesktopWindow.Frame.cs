@@ -21,16 +21,20 @@ public sealed partial class SdlDesktopWindow : IDesktopFramePlatform
     public void RecordSwapchainClear(GpuCommands commands, GpuClearColor color, out GpuDrawable? acquired)
     {
         RequireOwnerThread();
-        acquired = null;
-        if (!SDL.AcquireGPUSwapchainTexture(commands.Handle, window, out var texture, out var width, out var height))
+        acquired = AcquireSwapchain(commands, out var texture);
+        if (acquired is { HasArea: true })
+            SDL.EndGPURenderPass(BeginClearPass(commands, texture, color));
+    }
+
+    private GpuDrawable? AcquireSwapchain(GpuCommands commands, out nint texture)
+    {
+        if (!SDL.AcquireGPUSwapchainTexture(commands.Handle, window, out texture, out var width, out var height))
             throw Failure("SDL_AcquireGPUSwapchainTexture");
-        if (texture == 0)
-            return;
+        return texture == 0 ? null : new GpuDrawable(width, height);
+    }
 
-        acquired = new GpuDrawable(width, height);
-        if (!acquired.Value.HasArea)
-            return;
-
+    private static nint BeginClearPass(GpuCommands commands, nint texture, GpuClearColor color)
+    {
         ReadOnlySpan<SDL.GPUColorTargetInfo> targets = stackalloc SDL.GPUColorTargetInfo[]
         {
             new()
@@ -44,7 +48,7 @@ public sealed partial class SdlDesktopWindow : IDesktopFramePlatform
         var pass = SDL.BeginGPURenderPass(commands.Handle, targets, 1, 0);
         if (pass == 0)
             throw Failure("SDL_BeginGPURenderPass");
-        SDL.EndGPURenderPass(pass);
+        return pass;
     }
 
     public GpuFence Submit(GpuCommands commands)

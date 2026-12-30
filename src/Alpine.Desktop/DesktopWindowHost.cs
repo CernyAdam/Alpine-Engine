@@ -49,6 +49,8 @@ internal sealed class DesktopWindowHost(
         for (var cycle = 1; cycle <= requestedCycles &&
             (gpuProbe is not null || !cancellation.IsCancellationRequested); cycle++)
         {
+            var triangle = renderer?.Triangle;
+            string? triangleFailure = null;
             var diagnostics = new RuntimeDiagnostics(RuntimeHostKind.Desktop, sink: runtimeSink);
             var video = new Stage(
                 () => RunStage("initializeVideo", () =>
@@ -103,6 +105,14 @@ internal sealed class DesktopWindowHost(
                         renderer?.Retire(FrameResourceKind.WindowClaim);
                     }))
             ];
+            if (triangle is not null)
+            {
+                services =
+                [
+                    .. services, new Stage(() => RunStage("initializeTriangle", () => triangle.Start(gpuProbe!.Target, renderer!)),
+                        () => RunStage("releaseTriangle", triangle.Release))
+                ];
+            }
             if (renderer is not null)
             {
                 services =
@@ -145,9 +155,34 @@ internal sealed class DesktopWindowHost(
                 }
             }
 
+            var pumpExit = host.ExitCode == 0 ? reason : WindowExitReason.Failed;
+            var readbackPendingAtStop = triangle?.ReadbackPending ?? false;
             host.Stop();
             if (host.ExitCode != 0)
                 reason = WindowExitReason.Failed;
+
+            if (triangle is not null)
+            {
+                try
+                {
+                    var report = triangle.Finish(diagnostics.OperationId, gpuProbe!, renderer!, pumpExit,
+                        readbackPendingAtStop, triangleFailure);
+                    if (!report.Passed)
+                        reason = WindowExitReason.Failed;
+                    WriteDiagnostic(new
+                    {
+                        severity = report.Passed ? "information" : "error",
+                        subsystem = "graphics",
+                        @event = "triangleSummary",
+                        report
+                    });
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    RecordFailure("writeTriangleEvidence", new WindowPlatformException("writeTriangleEvidence", exception.Message));
+                    reason = WindowExitReason.Failed;
+                }
+            }
 
             if (gpuProbe is not null && renderer is null)
             {
@@ -207,7 +242,7 @@ internal sealed class DesktopWindowHost(
                     sdlDebugMode = gpuProbe.DeviceCreated ? gpuProbe.Request.DebugMode ? "enabled" : "disabled" : "unavailable",
                     nativeValidation = "unavailable",
                     swapchainFormat = gpuProbe.Swapchain?.Format ?? "unavailable",
-                    clearColor = DesktopClearRenderer.ClearColor,
+                    clearColor = triangle is null ? DesktopClearRenderer.ClearColor : TrianglePixels.Background,
                     renderer.FrameLimit,
                     renderer.Attempts,
                     renderer.Presented,
@@ -291,6 +326,7 @@ internal sealed class DesktopWindowHost(
             {
                 var native = exception as WindowPlatformException;
                 var message = native?.Message ?? exception.GetType().Name;
+                triangleFailure ??= triangle is null ? null : $"{native?.Operation ?? stage}: {message}";
                 WriteDiagnostic(new
                 {
                     severity = "error",
@@ -405,7 +441,7 @@ internal sealed class DesktopWindowHost(
                         break;
                     if (renderer.FrameLimit == renderer.Attempts)
                     {
-                        if (renderer.Presented == 0)
+                        if (renderer.Presented == 0 && renderer.Triangle is null)
                             throw new WindowPlatformException("presentClearFrame", "The bounded render loop did not present a frame.");
                         return WindowExitReason.FrameLimitReached;
                     }

@@ -16,6 +16,10 @@
     <Compile Include="../../src/Alpine.Desktop/DesktopWindowHost.cs" Link="DesktopWindowHost.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopGpuProbe.cs" Link="DesktopGpuProbe.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopClearRenderer.cs" Link="DesktopClearRenderer.cs" />
+    <Compile Include="../../src/Alpine.Desktop/DesktopTriangleProbe.cs" Link="DesktopTriangleProbe.cs" />
+    <Compile Include="../../src/Alpine.Desktop/TrianglePixels.cs" Link="TrianglePixels.cs" />
+    <Compile Include="../../src/Alpine.Desktop/TriangleShaderSet.cs" Link="TriangleShaderSet.cs" />
+    <Compile Include="../../src/Alpine.Platform.Sdl/IDesktopTrianglePlatform.cs" Link="IDesktopTrianglePlatform.cs" />
     <Compile Include="../../src/Alpine.Desktop/FrameResources.cs" Link="FrameResources.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopInputState.cs" Link="DesktopInputState.cs" />
     <Compile Include="../../src/Alpine.Desktop/WindowPointerTransform.cs" Link="WindowPointerTransform.cs" />

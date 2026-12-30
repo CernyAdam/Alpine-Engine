@@ -7,6 +7,7 @@ using Alpine.Runtime;
 
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
     "[--input-diagnostics] --render [--frames <1-60000>] | " +
+    "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
     "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -19,6 +20,14 @@ if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"
     return RunDiagnostics(args.Length == 2);
 
 var gpuProbe = args is ["--gpu-probe"];
+var triangle = args is ["--triangle", ..];
+string? shaderDirectory = null;
+var exercise = TriangleExercise.None;
+if (triangle && !ReadTriangleOptions(args.AsSpan(1), out shaderDirectory, out exercise))
+{
+    Console.Error.WriteLine(Usage);
+    return 1;
+}
 var inputDiagnostics = args is ["--input-diagnostics", ..];
 if (inputDiagnostics)
     args = args[1..];
@@ -27,7 +36,7 @@ int? smokeMilliseconds = null;
 int? frameLimit = null;
 var render = false;
 var cycles = 1;
-if (!gpuProbe && args.Length != 0)
+if (!gpuProbe && !triangle && args.Length != 0)
 {
     if (args is ["--render"])
     {
@@ -64,7 +73,7 @@ try
     var platform = new SdlDesktopWindow();
     var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
-    if (gpuProbe || render)
+    if (gpuProbe || render || triangle)
     {
         var target = RuntimeInformation.RuntimeIdentifier;
         if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
@@ -73,7 +82,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = render ? "renderSummary" : "gpuProbe",
+                @event = triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -82,6 +91,13 @@ try
         }
 
         var device = new DesktopGpuProbe(platform, target, request);
+        if (triangle)
+        {
+            var probe = new DesktopTriangleProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
+                exercise, Path.Combine("artifacts", "e2-04"));
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System, DesktopTriangleProbe.FrameLimit, triangle: probe);
+            return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
+        }
         if (render)
         {
             var renderer = new DesktopClearRenderer(platform, TimeProvider.System, frameLimit);
@@ -104,6 +120,36 @@ void Cancel(object? sender, ConsoleCancelEventArgs eventArgs)
 {
     eventArgs.Cancel = true;
     cancellation.Cancel();
+}
+
+static bool ReadTriangleOptions(ReadOnlySpan<string> arguments, out string? shaderDirectory, out TriangleExercise exercise)
+{
+    shaderDirectory = null;
+    exercise = TriangleExercise.None;
+    while (!arguments.IsEmpty)
+    {
+        switch (arguments)
+        {
+            case ["--shader-dir", var directory, ..] when shaderDirectory is null && !string.IsNullOrWhiteSpace(directory):
+                shaderDirectory = directory;
+                break;
+            case ["--exercise", var value, ..] when exercise == TriangleExercise.None:
+                exercise = value switch
+                {
+                    "wrong-uniform" => TriangleExercise.WrongUniform,
+                    "wrong-expectation" => TriangleExercise.WrongExpectation,
+                    "close-after-queue" => TriangleExercise.CloseAfterQueue,
+                    _ => TriangleExercise.None
+                };
+                if (exercise == TriangleExercise.None)
+                    return false;
+                break;
+            default:
+                return false;
+        }
+        arguments = arguments[2..];
+    }
+    return true;
 }
 
 static int RunDiagnostics(bool injectResolverFailure)

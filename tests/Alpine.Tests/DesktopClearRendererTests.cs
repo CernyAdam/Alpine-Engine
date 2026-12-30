@@ -326,7 +326,7 @@ public sealed partial class DesktopWindowHostTests
         public void ReleaseFence(GpuFence fence)
         {
             var frame = (int)fence.Handle;
-            Assert.IsTrue(CompletedFences.Contains(frame));
+            Assert.IsTrue(CompletedFences.Contains(frame) || AllowUnsignaledTriangleFenceRelease);
             Assert.IsTrue(PendingFences.Remove(frame));
             Record($"releaseFence:{frame}");
             ReleasedFences.Add(frame);

@@ -5,7 +5,7 @@ namespace Alpine.Desktop;
 
 internal sealed class DesktopClearRenderer(
     IDesktopFramePlatform platform, TimeProvider time, int? frameLimit,
-    Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null)
+    Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null, DesktopTriangleProbe? triangle = null)
 {
     private const int FramesInFlight = 3;
     internal static readonly GpuClearColor ClearColor = new(0.06f, 0.48f, 0.36f, 1f);
@@ -17,6 +17,7 @@ internal sealed class DesktopClearRenderer(
     private bool surfaceDirty = true;
     private bool restorePending;
 
+    public DesktopTriangleProbe? Triangle => triangle;
     public int? FrameLimit => frameLimit;
     public long Attempts { get; private set; }
     public long Presented { get; private set; }
@@ -137,8 +138,16 @@ internal sealed class DesktopClearRenderer(
         ExceptionDispatchInfo? failure = null;
         try
         {
-            platform.RecordSwapchainClear(commands, ClearColor, out acquired);
-            recordWork?.Invoke(context, commands);
+            if (triangle is null)
+            {
+                platform.RecordSwapchainClear(commands, ClearColor, out acquired);
+                recordWork?.Invoke(context, commands);
+            }
+            else
+            {
+                triangle.Record(context, commands, new(Attempts, sessionResources[FrameResourceKind.Device].Generation),
+                    out acquired);
+            }
         }
         catch (Exception exception)
         {
@@ -154,6 +163,8 @@ internal sealed class DesktopClearRenderer(
                 nextContext = (nextContext + 1) % contexts.Length;
                 pending.Enqueue(context);
                 context.SetFence(platform.Submit(commands), readbacksValid: failure is null);
+                if (failure is null)
+                    triangle?.AfterSubmit();
             }
             else
             {
@@ -208,6 +219,14 @@ internal sealed class DesktopClearRenderer(
         while (pending.TryDequeue(out var context))
         {
             var safeToRelease = deviceIdle;
+            var allowReadbacks = true;
+            if (triangle is not null && (triangle.TimedOut || !context.Fence.HasValue))
+            {
+                // SDL defers destruction of the GPU allocations referenced by its commands.
+                // With no confirmed fence, drop the CPU readback and hand the native owners back to SDL.
+                safeToRelease = true;
+                allowReadbacks = false;
+            }
             if (!safeToRelease)
             {
                 try
@@ -224,7 +243,12 @@ internal sealed class DesktopClearRenderer(
                 catch (Exception exception)
                 {
                     Record(exception);
-                    if (context.Fence.HasValue)
+                    if (triangle is not null)
+                    {
+                        safeToRelease = true;
+                        allowReadbacks = false;
+                    }
+                    else if (context.Fence.HasValue)
                     {
                         try
                         {
@@ -239,7 +263,7 @@ internal sealed class DesktopClearRenderer(
                 }
             }
 
-            context.Retire(platform, safeToRelease, Record);
+            context.Retire(platform, safeToRelease, Record, allowReadbacks);
         }
 
         foreach (var context in contexts)
@@ -276,7 +300,10 @@ internal sealed class DesktopClearRenderer(
         var start = time.GetTimestamp();
         try
         {
-            platform.WaitForFence(context.Fence!.Value);
+            if (triangle is null)
+                platform.WaitForFence(context.Fence!.Value);
+            else
+                triangle.WaitForFence(platform, context.Fence!.Value, time, start);
         }
         finally
         {
@@ -311,7 +338,8 @@ internal sealed class DesktopClearRenderer(
             this.readbacksValid = readbacksValid;
         }
 
-        public void Retire(IDesktopFramePlatform platform, bool safeToRelease, Action<Exception>? cleanupFailed = null)
+        public void Retire(IDesktopFramePlatform platform, bool safeToRelease, Action<Exception>? cleanupFailed = null,
+            bool allowReadbacks = true)
         {
             ExceptionDispatchInfo? failure = null;
             if (safeToRelease)
@@ -320,12 +348,15 @@ internal sealed class DesktopClearRenderer(
                 {
                     try
                     {
-                        finish(readbacksValid);
-                        ledger.Retire(label);
+                        finish(readbacksValid && allowReadbacks);
                     }
                     catch (Exception exception)
                     {
                         Record(exception);
+                    }
+                    finally
+                    {
+                        ledger.Retire(label);
                     }
                 }
                 foreach (var (label, release) in transients)
