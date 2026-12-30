@@ -14,7 +14,7 @@ This is the implementation record for Codex sessions. Keep results factual. The 
 | E1-08 | Passed | macOS arm64 end-to-end verification and zero-test rejection passed. Native GUI evidence is pending on both hosts. The CI candidate is unverified. |
 | E1-09-Mac | Passed | 2026-12-29, `08c8757`. Native arm64 automation passed (51 tests). A01 passed normal close and reopen and 100 Cocoa cycles. A02 passed at 2×, including held-input cancellation and native sleep/wake without a tick burst. [macOS evidence](evidence/osx-arm64.md) |
 | E1-09-Win | Blocked | 2026-12-29. Hosted Windows x64 automation passed (51 tests, matching macOS replay, SDL 3.4.20). A01 and A02 require a physical Windows x64 desktop. [Windows evidence](evidence/win-x64.md) |
-| E1-10 | Pending | Acceptance audit |
+| E1-10 | Blocked | 2026-12-30, `8706053`. Audit automation passed in the checkout and a source-only copy. Physical Windows x64 automation, A01 and A02 remain pending under E1-09-Win. [Acceptance audit](ACCEPTANCE.md) |
 
 ## Session log
 
@@ -222,3 +222,12 @@ For E1-09 store each machine report in its own file. Merge both reports on the r
 - All three replay processes matched the gate reference byte for byte at seed 41 and 12 completed ticks. The final state fingerprint was `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The normalized reference SHA-256 was `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`.
 - Repeated the default command after removing test discovery attributes in the temporary copy. It reported zero tests, propagated exit 1 and recorded pass, fail and skipped results. The sandboxed `--offline-cache` run also propagated VSTest's exit 1 when the listener was denied, after successful locked restore and build. A local `--require-target win-x64` run rejected the architecture mismatch with exit 1. Checked the JSON summaries for path leakage and confirmed Git ignores them.
 - Next prompt is [E1-09 · Collect native evidence on this computer](prompts/09-platform.md), once on native Apple Silicon macOS and once on native Windows x64 with the same reviewed inputs. Desktop launch and reopen, 100 lifecycle cycles, and physical A02 observations remain pending on both hosts. Windows automated verification and execution of the CI candidate also remain pending.
+
+### E1-10 · 2026-12-30
+
+- Audited clean revision `8706053b640c80bd8704153d6228ad4977506fe6` on macOS 27.3.1 Arm64 using SDK 10.0.405, .NET 10.0.16 and packaged SDL 3.4.20. This documentation-only audit updated the status and added [ACCEPTANCE.md](ACCEPTANCE.md).
+- `dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64` exited 0 in the checkout and a fresh source-only copy with spaces in its path. Both runs passed locked restore, Release build, 51 tests with zero failures or skips, isolated `Alpine.Core` `0.1.0-dev.1` consumption and lock rejections, display-free replay and native SDL diagnostics. The first sandboxed attempt exited 1 when VSTest could not bind localhost. The successful runs used localhost access. The injected loader and video startup failures each exited 1 as expected, and the altered replay exited 4 while preserving the report. [Reproduction commands](ACCEPTANCE.md#reproduce-the-local-audit)
+- Compared implementation inputs with macOS evidence at `08c8757` and the Windows CI PR head `892e544`. The inputs match. Both reports and both local reruns agree on the reference SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` and final state fingerprint `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The matching macOS report supplies physical A01 and A02. Windows CI supplies automated Windows x64 results.
+- Focused repair prompt for [E1-09-Win](prompts/09-platform.md)
+
+  > On a physical Windows x64 desktop, verify the reviewed inputs at `8706053b640c80bd8704153d6228ad4977506fe6` using SDK 10.0.405. Run the target-specific verifier and compare both replay hashes. Complete A01 with two visible normal launches and 100 clean ownership cycles, then complete A02 with observed DPI mapping, resize/minimize/restore, focus and drag cancellation, a single fresh click, text, physical scrolling and ordinary sleep and wake. Update the Windows evidence and E1-09-Win row. Rerun E1-10 after both native reports cover the reviewed inputs.
