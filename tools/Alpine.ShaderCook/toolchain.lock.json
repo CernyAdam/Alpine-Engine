@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "sdl": "3.4.20",
+  "dxc": {
+    "version": "v1.9.2602",
+    "revision": "21d28f72",
+    "license": "University of Illinois/NCSA",
+    "windows": {
+      "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602/dxc_2026_02_20.zip",
+      "sha256": "a1e89031421cf3c1fca6627766ab3020ca4f962ac7e2caa7fab2b33a8436151e"
+    },
+    "macos": {
+      "url": "https://raw.githubusercontent.com/MethanePowered/DirectXShaderCompilerBinary/31d48398e0e76c0f18cdcedfe2d5c850d0e08419/binaries/MacOS.zip",
+      "sha256": "8f07135f0858cd7c5b2e346ee64b6e7a72128fbf38b06685ec9ac1b465d24399"
+    }
+  },
+  "spirvCross": {
+    "version": "vulkan-sdk-1.4.350.0",
+    "revision": "1a6169566c73d3da552748fc372fe2bbb856e46e",
+    "url": "https://github.com/KhronosGroup/SPIRV-Cross.git",
+    "license": "Apache-2.0"
+  },
+  "profiles": {
+    "dxc": {"vertex": "vs_6_0", "fragment": "ps_6_0"},
+    "dxcOptions": ["-HV", "2021", "-O3", "-WX"],
+    "dependencyOptions": ["-M"],
+    "spirvOptions": ["-spirv", "-fspv-target-env=vulkan1.1", "-fvk-use-dx-layout", "-fvk-s-shift", "64", "0", "-fvk-s-shift", "64", "2"],
+    "mslOptions": ["--msl", "--msl-version", "20100"]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "shaders": [
+    {
+      "id": "triangle.vert",
+      "source": "triangle.hlsl",
+      "entry": "TriangleVS",
+      "stage": "vertex",
+      "bindings": [],
+      "samplerPairs": []
+    },
+    {
+      "id": "triangle.frag",
+      "source": "triangle.hlsl",
+      "entry": "TrianglePS",
+      "stage": "fragment",
+      "bindings": [
+        {
+          "name": "TriangleColor", "kind": "uniformBuffer", "slot": 0, "count": 1, "access": "read",
+          "size": 32,
+          "members": [
+            {"name": "Tint", "type": "float4", "offset": 0, "size": 16},
+            {"name": "Bias", "type": "float4", "offset": 16, "size": 16}
+          ]
+        }
+      ],
+      "samplerPairs": []
+    },
+    {
+      "id": "sample-probe.frag",
+      "source": "sample_probe.hlsl",
+      "entry": "SampleProbePS",
+      "stage": "fragment",
+      "bindings": [
+        {"name": "FirstImage", "kind": "sampledTexture2D", "slot": 0, "count": 1, "access": "read"},
+        {"name": "SecondImage", "kind": "sampledTexture2D", "slot": 1, "count": 1, "access": "read"},
+        {"name": "FirstSampler", "kind": "sampler", "slot": 0, "count": 1, "access": "sample"},
+        {"name": "SecondSampler", "kind": "sampler", "slot": 1, "count": 1, "access": "sample"}
+      ],
+      "samplerPairs": [
+        {"texture": "FirstImage", "sampler": "FirstSampler"},
+        {"texture": "SecondImage", "sampler": "SecondSampler"}
+      ]
+    }
+  ]
+}

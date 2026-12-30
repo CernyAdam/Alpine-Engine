@@ -6,7 +6,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 |---|---|---|
 | E2-01 | Passed | 61 tests passed. Native Apple M3 Metal device and window claim passed with a 1920 × 1080 `B8G8R8A8Unorm` swapchain and zero outstanding owned resources. Native Direct3D 12 remains pending. |
 | E2-02 | Passed | 73 tests passed. Native Metal presented 120 clear frames and resumed presentation after resize and minimize in a second run. Both runs ended with zero outstanding owned resources. Native Direct3D 12 remains pending. |
-| E2-03 | Pending | Offline shader builds and reflection |
+| E2-03 | Passed | Two clean cooks matched for DXIL and MSL. Reflection and failure checks passed on both targets. Native shader and pipeline checks follow in E2-04. [Cook guide](shader-cook.md) |
 | E2-04 | Pending | Triangle and fenced readback |
 | E2-05 | Pending | A04 live pipeline replacement |
 | E2-06 | Pending | Indexed cube, depth and projection |
@@ -102,3 +102,50 @@ Append a dated entry for each run below.
 - A local exercise in ignored `artifacts/e2-02/native-resize/NativeResize.csproj` ran the same host and renderer, resizing the SDL window to 740 × 410 and then 800 × 450 logical points, minimizing it and restoring it after two skipped attempts. `dotnet build artifacts/e2-02/native-resize/NativeResize.csproj --configuration Release --no-restore` and `dotnet run --project artifacts/e2-02/native-resize/NativeResize.csproj --configuration Release --no-build` exited 0 with the GPU and video overrides cleared for the run. The summary recorded 88 presents, two minimized skips, four resize notifications, one minimize, one restore and a first presentation after restore at 1600 × 900. Three surface refreshes and zero explicit waits were recorded. It created and retired 88 fences, with a peak of three live fences and zero outstanding resources. The log is `artifacts/e2-02/osx-arm64-native-resize.log` (operation `7913308d-08cf-4e79-895d-30d8cb511e5a`).
 - Native Windows x64 remains pending. On a physical Windows desktop with GPU and video overrides cleared, run the Release `--gpu-probe` and `--render --frames 120` commands. Require the actual `direct3d12` driver, nonzero presentations and zero outstanding resources. Run `--render` interactively and exercise resize, minimize, restore and close to record Windows drawable dimensions and retirement. The local fake and Windows export checks cover the relevant contracts in the meantime.
 - Next action is [E2-03 · Cook and reflect HLSL for both targets](prompts/03-shaders.md).
+
+### E2-03 · 2026-12-30
+
+- Tested E2-03 over `a43a2d3a9d162d7f901c4dbf40e8253ccd80b8d0` from a clean checkout on macOS 27.3.1 (26C91), native arm64 OS and process, .NET SDK 10.0.405, .NET 10.0.16 and packaged SDL 3.4.20. Offline tools used Python 3.13.7, DXC `v1.9.2602` (`21d28f72`), SPIRV-Cross `vulkan-sdk-1.4.350.0` (`1a6169566c73d3da552748fc372fe2bbb856e46e`), CMake 4.3.2 and Apple Clang 21.0.0. Both output targets were cooked on this Mac. The Microsoft Windows DXC archive matched the pinned digest and contained the documented `bin/x64` executables and DLLs. Physical Windows x64 automation and A01/A02 remain open under E1-09-Win and block the E1 audit. The offline cook and local E2-02 checks ran successfully. [E1 acceptance](../e1/ACCEPTANCE.md)
+- Added `shaders/triangle.hlsl`, `shaders/triangle_io.hlsli`, `shaders/sample_probe.hlsl` and `shaders/layout.json`. The triangle uses `TriangleVS` and `TrianglePS` and one 32-byte fragment uniform with `Tint` at byte 0 and `Bias` at byte 16. The sample fixture uses two texture/sampler pairs. Added `tools/Alpine.ShaderCook/cook.py`, `reflect.py`, `verify.py` and `toolchain.lock.json`, and documented setup, profiles, SDL bindings, manifest use and the separate native Metal library procedure in `docs/e2/shader-cook.md`. The cooker publishes schema 1 manifests and immutable target payloads through `current.json`. The offline tool sits outside the solution and player. [Cook guide](shader-cook.md)
+- Both `cook.py` commands and both `verify.py` commands below exited 0. For each target, two fresh cooks matched byte for byte for the canonical manifests and all payloads. Bad HLSL, moving `SecondImage` from slot 1 to 3, moving `Bias` from byte 16 to 32, swapping sampler pairs, a missing binding, an extra binding, and a missing tool each exited 1 with the expected diagnostic. Each failure preserved the last published pointer and payload bytes. Changing `triangle_io.hlsli` changed the key, and restoring it republished the original set. Two simultaneous cooks per target also exited 0 and installed one complete set each. The independent DXIL validator (`dxv`) accepted all three `.dxil` files. Cook logs are in `artifacts/e2-03/verification/` under `cook-win-x64-2bwjqbgv` and `cook-osx-arm64-18x6d49g`.
+
+  ```sh
+  dxc=artifacts/e2-03/toolchain/dxc-macos/MacOS/bin/dxc
+  spirv_cross=artifacts/e2-03/toolchain/spirv-cross-build/spirv-cross
+  python3 tools/Alpine.ShaderCook/cook.py --target win-x64 --dxc "$dxc"
+  python3 tools/Alpine.ShaderCook/cook.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  python3 tools/Alpine.ShaderCook/verify.py --target win-x64 --dxc "$dxc"
+  python3 tools/Alpine.ShaderCook/verify.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  dxv=artifacts/e2-03/toolchain/dxc-macos/MacOS/bin/dxv
+  (for shader in artifacts/shaders/win-x64/sets/44f13b661036df4bd7b59534221c56823ffd02af1b4d07fbef76aa62192618ab/*.dxil; do "$dxv" "$shader" || exit $?; done)
+  ```
+
+  | Target and set key | Published shader files |
+  |---|---|
+  | `win-x64` · `44f13b661036df4bd7b59534221c56823ffd02af1b4d07fbef76aa62192618ab` | `triangle.vert.dxil` (3,564 bytes), `triangle.frag.dxil` (3,636 bytes), `sample-probe.frag.dxil` (3,976 bytes) |
+  | `osx-arm64` · `15b940f6d10d2267c4c9c4d64e34562b807eb684d7ef7d8caab6310d8790dc6d` | `triangle.vert.msl` (1,629 bytes), `triangle.frag.msl` (611 bytes), `sample-probe.frag.msl` (672 bytes) |
+
+  Both sets and their manifests are under `artifacts/shaders/<target>/sets/<key>/`. The DXIL manifest SHA-256 is `f0611b7770f4e9a33369ba74a38171f91359952a71a5876bd7bccb9261156bf7`. The MSL manifest SHA-256 is `89635b73613bb56204765c6d191f26f4029de2a38727375c5c1c59cd4febfa03`.
+
+- Ran the baseline and full E1 verifier with graphical-session and VSTest listener access. All commands below exited 0. Release build had zero warnings and errors. The focused run passed 22 tests and the full suite passed 73, with zero failures and skips. The isolated headless replay matched the reference with SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` and final state fingerprint `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The verifier passed eight automated checks and reported its three interactive modes as `manualOptInRequired`. Summary is `artifacts/e1-verify/3589cda9edce477d8003d95dc3d672a9.json`.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName~DesktopWindowHostTests.Render|FullyQualifiedName~GpuProbe' -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  git diff --check
+  dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64
+  ```
+
+- Verified E2-02 in this checkout. Apple M3 selected `metal` with `B8G8R8A8Unorm`, SDL debug mode enabled and native validation reported unavailable. The clear run presented 120 of 120 attempts at 1920 × 1080 with zero outstanding resources. The existing ignored resize harness presented 88 frames, skipped two minimized attempts and resumed at 1600 × 900 with zero outstanding resources. Each command exited 0. Logs are `artifacts/e2-03/verification/native-clear.log` (operation `44dd0347-a563-4788-92da-66478b918a9c`) and `native-resize.log` (operation `1270a187-b433-47d6-80d8-86cd9ec8209f`) in the same directory.
+
+  ```sh
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --render --frames 120
+  dotnet build artifacts/e2-02/native-resize/NativeResize.csproj --configuration Release --no-restore
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project artifacts/e2-02/native-resize/NativeResize.csproj --configuration Release --no-build
+  ```
+
+- Native Windows E2-01/E2-02 coverage remains pending. Native shader loading, graphics pipeline creation and fenced triangle readback on both backends belong to E2-04. Xcode 27.3 (27C47) reported the optional Metal Toolchain missing when queried with `xcrun metal --version` (exit 1). The published Metal payload is MSL source.
+- Next action is [E2-04 · Draw a triangle and verify GPU readback](prompts/04-triangle.md).
