@@ -16,6 +16,12 @@
     <Compile Include="../../src/Alpine.Desktop/DesktopWindowHost.cs" Link="DesktopWindowHost.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopGpuProbe.cs" Link="DesktopGpuProbe.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopClearRenderer.cs" Link="DesktopClearRenderer.cs" />
+    <Compile Include="../../src/Alpine.Desktop/DesktopCubeProbe.cs" Link="DesktopCubeProbe.cs" />
+    <Compile Include="../../src/Alpine.Desktop/CubeEvidence.cs" Link="CubeEvidence.cs" />
+    <Compile Include="../../src/Alpine.Desktop/CubeFixture.cs" Link="CubeFixture.cs" />
+    <Compile Include="../../src/Alpine.Desktop/CubeProjection.cs" Link="CubeProjection.cs" />
+
+    <Compile Include="../../src/Alpine.Platform.Sdl/IDesktopCubePlatform.cs" Link="IDesktopCubePlatform.cs" />
     <Compile Include="../../src/Alpine.Desktop/DesktopTriangleProbe.cs" Link="DesktopTriangleProbe.cs" />
     <Compile Include="../../src/Alpine.Desktop/TrianglePipelineCache.cs" Link="TrianglePipelineCache.cs" />
     <Compile Include="../../src/Alpine.Desktop/TriangleReloadFixture.cs" Link="TriangleReloadFixture.cs" />

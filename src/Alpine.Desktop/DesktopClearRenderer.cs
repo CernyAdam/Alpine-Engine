@@ -5,7 +5,8 @@ namespace Alpine.Desktop;
 
 internal sealed class DesktopClearRenderer(
     IDesktopFramePlatform platform, TimeProvider time, int? frameLimit,
-    Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null, DesktopTriangleProbe? triangle = null)
+    Action<DesktopClearRenderer.FrameContext, GpuCommands>? recordWork = null, DesktopTriangleProbe? triangle = null,
+    DesktopCubeProbe? cube = null)
 {
     private const int FramesInFlight = 3;
     private static long nextDeviceGeneration;
@@ -22,6 +23,7 @@ internal sealed class DesktopClearRenderer(
     internal long DeviceGeneration => sessionResources[FrameResourceKind.Device].Generation;
 
     public DesktopTriangleProbe? Triangle => triangle;
+    public DesktopCubeProbe? Cube => cube;
     public int? FrameLimit => frameLimit;
     public long Attempts { get; private set; }
     public long Presented { get; private set; }
@@ -84,6 +86,7 @@ internal sealed class DesktopClearRenderer(
                 return;
         }
 
+        cube?.InvalidateViewport();
         surfaceDirty = true;
         BackOff = false;
     }
@@ -104,6 +107,8 @@ internal sealed class DesktopClearRenderer(
             state = readSurface();
         if (suspended || !HasSurface(state))
         {
+            if (!surfaceDirty)
+                cube?.InvalidateViewport();
             Attempts++;
             if (suspended)
                 SkippedSuspended++;
@@ -147,7 +152,11 @@ internal sealed class DesktopClearRenderer(
         ExceptionDispatchInfo? failure = null;
         try
         {
-            if (triangle is null)
+            if (cube is not null)
+            {
+                cube.Record(context, commands, state, new(Attempts, DeviceGeneration), out acquired);
+            }
+            else if (triangle is null)
             {
                 platform.RecordSwapchainClear(commands, ClearColor, out acquired);
                 recordWork?.Invoke(context, commands);
@@ -208,6 +217,7 @@ internal sealed class DesktopClearRenderer(
             else
                 SkippedNoDrawable++;
             // SDL can observe a lost drawable before a corresponding window event.
+            cube?.InvalidateViewport();
             surfaceDirty = true;
             return;
         }
@@ -229,7 +239,8 @@ internal sealed class DesktopClearRenderer(
         {
             var safeToRelease = deviceIdle;
             var allowReadbacks = true;
-            if (triangle is not null && (triangle.TimedOut || !context.Fence.HasValue))
+            if ((triangle is not null || cube is not null) &&
+                (triangle?.TimedOut == true || cube?.TimedOut == true || !context.Fence.HasValue))
             {
                 // SDL defers destruction of the GPU allocations referenced by its commands.
                 // With no confirmed fence, drop the CPU readback and hand the native owners back to SDL.
@@ -252,7 +263,7 @@ internal sealed class DesktopClearRenderer(
                 catch (Exception exception)
                 {
                     Record(exception);
-                    if (triangle is not null)
+                    if (triangle is not null || cube is not null)
                     {
                         safeToRelease = true;
                         allowReadbacks = false;
@@ -309,10 +320,12 @@ internal sealed class DesktopClearRenderer(
         var start = time.GetTimestamp();
         try
         {
-            if (triangle is null)
-                platform.WaitForFence(context.Fence!.Value);
-            else
+            if (cube is not null)
+                cube.WaitForFence(platform, context.Fence!.Value, time, start);
+            else if (triangle is not null)
                 triangle.WaitForFence(platform, context.Fence!.Value, time, start);
+            else
+                platform.WaitForFence(context.Fence!.Value);
         }
         finally
         {

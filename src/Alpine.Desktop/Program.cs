@@ -8,7 +8,7 @@ using Alpine.Runtime;
 const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <1-60000> [--cycles <1-100>]] | " +
     "[--input-diagnostics] --render [--frames <1-60000>] | " +
     "--triangle [--shader-dir <target-directory>] [--exercise <wrong-uniform|wrong-expectation|close-after-queue>] | " +
-    "--triangle-reload <fixture-directory> | " +
+    "--triangle-reload <fixture-directory> | (--cube | --cube-probe) [--shader-dir <target-directory>] | " +
     "--diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -23,12 +23,23 @@ if (args is ["--diagnostics"] or ["--diagnostics", "--simulate-sdl-load-failure"
 var gpuProbe = args is ["--gpu-probe"];
 var reload = args is ["--triangle-reload", var fixture] && !string.IsNullOrWhiteSpace(fixture) ? fixture : null;
 var triangle = args is ["--triangle", ..] || reload is not null;
+var cubeProbe = args is ["--cube-probe", ..];
+var cube = cubeProbe || args is ["--cube", ..];
 string? shaderDirectory = null;
 var exercise = TriangleExercise.None;
 if (triangle && reload is null && !ReadTriangleOptions(args.AsSpan(1), out shaderDirectory, out exercise))
 {
     Console.Error.WriteLine(Usage);
     return 1;
+}
+if (cube && args.Length != 1)
+{
+    if (args is not [_, "--shader-dir", var directory] || string.IsNullOrWhiteSpace(directory))
+    {
+        Console.Error.WriteLine(Usage);
+        return 1;
+    }
+    shaderDirectory = directory;
 }
 var inputDiagnostics = args is ["--input-diagnostics", ..];
 if (inputDiagnostics)
@@ -38,7 +49,7 @@ int? smokeMilliseconds = null;
 int? frameLimit = null;
 var render = false;
 var cycles = 1;
-if (!gpuProbe && !triangle && args.Length != 0)
+if (!gpuProbe && !triangle && !cube && args.Length != 0)
 {
     if (args is ["--render"])
     {
@@ -75,7 +86,7 @@ try
     var platform = new SdlDesktopWindow();
     var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
-    if (gpuProbe || render || triangle)
+    if (gpuProbe || render || triangle || cube)
     {
         var target = RuntimeInformation.RuntimeIdentifier;
         if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
@@ -84,7 +95,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
+                @event = cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -93,6 +104,14 @@ try
         }
 
         var device = new DesktopGpuProbe(platform, target, request);
+        if (cube)
+        {
+            var probe = new DesktopCubeProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),
+                cubeProbe, Path.Combine("artifacts", "e2-06"));
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System,
+                cubeProbe ? DesktopCubeProbe.FrameLimit : null, cube: probe);
+            return windowHost.RunRender(device, renderer, cancellation.Token).ExitCode;
+        }
         if (triangle)
         {
             var probe = new DesktopTriangleProbe(platform, shaderDirectory ?? Path.Combine("artifacts", "shaders", target),

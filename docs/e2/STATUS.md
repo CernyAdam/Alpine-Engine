@@ -9,7 +9,7 @@ Read the [execution guide](README.md) and [E1 handoff](../e1/STATUS.md) before s
 | E2-03 | Passed | Two clean cooks matched for DXIL and MSL. Reflection and failure checks passed on both targets. Native shader and pipeline checks follow in E2-04. [Cook guide](shader-cook.md) |
 | E2-04 | Passed | Apple M3 Metal presented 120 frames. Five fenced RGBA samples matched exactly and closing with a queued readback retired every owner. 87 tests passed. Native Direct3D 12 remains pending. [Run guide](triangle-readback.md) |
 | E2-05 | Passed | A04 passed on Apple M3 Metal in the checkout and in a published app. A rejected slot change preserved identical pixels, and a compatible change drew new pixels and retired the prior pipeline. 89 tests passed. Native Direct3D 12 remains pending. [Run guide](shader-reload.md) |
-| E2-06 | Pending | Indexed cube, depth and projection |
+| E2-06 | Passed | Apple M3 Metal passed eight fixed-pose captures, both depth orders, mirrored winding and resize recovery. 100 tests passed. Native Direct3D 12 remains pending. [Run guide](cube-projection.md) |
 | E2-07 | Pending | Material sphere and texture checks |
 | E2-08 | Pending | Rigid GLB cook and validation |
 | E2-09 | Pending | A03 rotating chair, mirror and anchors |
@@ -238,3 +238,56 @@ Append a dated entry for each run below.
 
 - Both background samples were `(8, 16, 24, 255)` in all captures. Every sampled channel matched exactly against the tolerance of 2. The before and rejected PNG SHA-256 was `70882184cfe12e8c97eceb30dfbe33c68ed39fe3a02f96206d383cda56325e2e`. The accepted PNG SHA-256 was `03fb7ef13c841be4b584a3190635c819989a67aa2dcc173acd54d7ef70db44fd`. Live pipeline count stayed at one after rejection. At the accepted boundary the checkout run held both pipelines while the old fence was pending. In the packaged run the old fence had already completed at that boundary. The last referencing frame for pipeline `1 / 7` was 2 in both runs. Each run recorded two successful pipeline creations, zero cache hits and two retirements. Two owners of each shader stage and three readbacks and download buffers were created and retired. All 120 pipeline references and fences retired, with zero outstanding ownership across all resource kinds.
 - **Next action** is to run the [E2-04 triangle and queued-close checks](triangle-readback.md) and the [A04 fixture](shader-reload.md) on a physical Windows x64 Direct3D 12 desktop and compare the samples and retirements with Metal. Native Windows and cross-driver parity remain pending. The next implementation step is [E2-06](prompts/06-cube.md).
+
+### E2-06 · 2026-12-30
+
+- Tested uncommitted changes over `38cd5de4864a98dd86788fbc02607079bdb8368c` from a clean checkout on macOS 27.3.1 (26C91), native arm64 OS and process, .NET SDK 10.0.405, .NET 10.0.16 and packaged SDL 3.4.20. Physical Windows x64 automation and A01/A02 observations remain open in E1-09-Win and block E1 acceptance. The local E1 prerequisites passed. [E1 acceptance](../e1/ACCEPTANCE.md)
+- Added row-vector transform composition in `src/Alpine.Core/WorldTransforms.cs`. Added the orbit, viewport and picking contract in `src/Alpine.Desktop/CubeProjection.cs`, the geometry and matrix upload in `CubeFixture.cs`, the probe and fence ownership in `DesktopCubeProbe.cs`, and the independent reference in `CubeEvidence.cs`. Updated `Program.cs`, `DesktopWindowHost.cs`, `DesktopClearRenderer.cs`, `FrameResources.cs` and `TriangleShaderSet.cs` for `--cube` and `--cube-probe`.
+- Added `src/Alpine.Platform.Sdl/IDesktopCubePlatform.cs` and `SdlDesktopWindow.Cube.cs`. Reused the triangle shader and transfer ownership methods, padded BGRA download, PNG writer and blit recording in `SdlDesktopWindow.Triangle.cs` and the existing desktop path. The acquired drawable drives the main color and depth size. A second 320 × 240 target is composed in a known drawable rectangle. Resized attachments are retained by their referencing frame contexts. Added `shaders/cube.hlsl` and its vertex uniform layout in `shaders/layout.json`. Both packaged native export tables contained all eight newly used indexed draw entry points. Added `CubeProjectionTests.cs` and `DesktopCubeProbeTests.cs` and updated `DesktopTriangleProbeTests.cs` and `Alpine.Tests.csproj` for SDL-free tests. [Coordinate contract and reproduction](cube-projection.md)
+- Verified E2-05 in the checkout with the existing Metal reload fixture before the cube build and again after it. Both commands exited 0 with A04 preserving the rejected capture, accepting the compatible change, and retiring the old pipeline. Relevant summaries are `artifacts/e2-05/7becd5ff3c804a138b466ad23f533aa1/summary.json` and `artifacts/e2-05/e2854929af114bdc89fa20d0fc4465f9/summary.json`. The two-cycle Cocoa smoke exited 0 and closed both windows with zero outstanding handles. The initial sandboxed prerequisite build exited 1 after compiling Core. The completed .NET checks used normal process and localhost access, and the native checks used the graphical session.
+- The following focused and baseline checks exited 0. Release build had zero warnings and errors. The focused run passed 39 tests and the full run passed 100, both with zero failures and skips. The SDL-free cube tests cover transform composition, outward and mirrored winding, projection and inverse at four logical/drawable/target combinations, pixel centers, clipped and behind-camera points, stale revisions, minimized and restored surfaces, orbit limits and cancellation, attachment replacement with a fence still pending, and startup and partial-allocation failure. The display-free replay matched the reference bytes with SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. The E1 verifier passed its eight automated checks and reported its three interactive modes as `manualOptInRequired`. Its summary is `artifacts/e1-verify/019c5e53e6de48b9b2d888f1e9fa6e8c.json`.
+
+  ```sh
+  dotnet restore Alpine.slnx --locked-mode
+  dotnet build Alpine.slnx --configuration Release --no-restore
+  dotnet test Alpine.slnx --configuration Release --no-build --filter 'FullyQualifiedName~Cube|FullyQualifiedName~Triangle|FullyQualifiedName~WindowPointerTransform' -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay docs/e1/examples/gate-reference.json --expect docs/e1/examples/gate-reference.json
+  git diff --check
+  dotnet run --project tools/Alpine.Verify --configuration Release -- --require-target osx-arm64
+  ```
+
+- Cook and verification exited 0 for MSL and DXIL with Python 3.13.7, DXC `v1.9.2602` and pinned SPIRV-Cross `vulkan-sdk-1.4.350.0`. Both targets produced identical outputs across fresh cooks and kept their published sets after intentional failures. The Metal shader key was `acd8e49cf426608b599428619e1893784cd8b90d34f394d3e209a1d279f859ea`, with manifest SHA-256 `731b0acec420f05e34127596668c6ca3c50122e83308d7561add5802222ac641`. The DXIL key was `3e48c941553f7b51299de91293f1849a1ebf356cc53d5cb204304555e11192d8`. Logs are `artifacts/e2-06/{cook,verify}-{metal,dxil}.log`.
+
+  ```sh
+  shader_tools=artifacts/e2-03/toolchain
+  dxc="$shader_tools/dxc-macos/MacOS/bin/dxc"
+  spirv_cross="$shader_tools/spirv-cross-build/spirv-cross"
+  python3 tools/Alpine.ShaderCook/cook.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  python3 tools/Alpine.ShaderCook/cook.py --target win-x64 --dxc "$dxc"
+  python3 tools/Alpine.ShaderCook/verify.py --target osx-arm64 --dxc "$dxc" --spirv-cross "$spirv_cross"
+  python3 tools/Alpine.ShaderCook/verify.py --target win-x64 --dxc "$dxc"
+  ```
+
+- The following commands exited 0 in the macOS session. SDL used Cocoa and the requested `metal` driver on Apple M3. The swapchain and color targets were `B8G8R8A8Unorm` with `D32Float` depth. SDL debug mode was enabled and native validation was unavailable. The fixed run presented 120 of 120 attempts with eight fenced captures and zero outstanding owners. It used a 1920 × 1080 main view and a 320 × 240 inset source displayed at `(1520,16,384,288)` on a 960 × 540 logical window. The summary and PNGs are under `artifacts/e2-06/806ddd1a4c134fa0b8bab06cd3ba86dd/`. All three stale picks per capture were rejected. The following errors were identical across all four cases.
+
+  | Point | Main CPU error (px) | Main GPU error (px) | Main ray error (µm) | Inset CPU error (px) | Inset GPU error (px) | Inset ray error (µm) |
+  |---|---:|---:|---:|---:|---:|---:|
+  | P1 `(-1.9,1.3,1.1)` | 0.000014768 | 0.401191 | 6.354 | 0.000004836 | 0.315104 | 33.591 |
+  | P2 `(1.6,1.5,0.9)` | 0.000036926 | 0.207403 | 8.118 | 0.000008761 | 0.294535 | 9.788 |
+  | P3 `(0.4,-1.7,1.1)` | 0.000052981 | 0.567963 | 6.555 | 0.000011796 | 0.132404 | 24.887 |
+
+- Both draw orders sampled the near cube’s +Z surface at the overlap, RGBA `(223,32,64,255)`, and showed +X green, +Y blue and +Z red on both targets. The isolated −Z witness left clear RGBA `(8,16,24,255)`. The mirror showed −X purple on the world +X side and kept +Y blue and +Z red with the witness culled. The control produced far +Z dark red `(112,16,32,255)` and the orange −Z witness `(255,128,32,255)`. Each swatch matched exactly.
+- The ignored native resize exercise below used the same cube renderer. It resized through 740 × 410 and 800 × 450 logical points, minimized for two skipped attempts and resumed at 1600 × 900. The run presented 88 frames, observed one restored presentation, created and retired three color and three depth attachments, and ended with zero outstanding owners. Its log is `artifacts/e2-06/native-metal-resize.log` (operation `8b78b9e9-2843-43cf-9b16-4010b93a86c0`).
+
+  ```sh
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --smoke-ms 50 --cycles 2
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --triangle-reload artifacts/e2-05/fixtures/osx-arm64-ca9c6826113a4fb595c7a9c19fdc8b62
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project src/Alpine.Desktop --configuration Release --no-build -- --cube-probe
+  dotnet restore artifacts/e2-06/native-resize/NativeResize.csproj --locked-mode
+  dotnet build artifacts/e2-06/native-resize/NativeResize.csproj --configuration Release --no-restore
+  env -u SDL_GPU_DRIVER -u SDL_VIDEO_DRIVER -u SDL_VIDEODRIVER dotnet run --project artifacts/e2-06/native-resize/NativeResize.csproj --configuration Release --no-build
+  ```
+
+- Native Windows x64 Direct3D 12 remains pending. Run the fixed-pose capture and interactive resize, minimize and restore on that target with the cooked DXIL, and compare the results with the Metal captures. The A03 material sphere and chair remain open.
+- Next action is [E2-07 · Check texture orientation and light a material sphere](prompts/07-materials.md).

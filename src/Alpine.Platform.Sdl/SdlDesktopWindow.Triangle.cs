@@ -94,35 +94,46 @@ public sealed partial class SdlDesktopWindow : IDesktopTrianglePlatform
         SDL.DrawGPUPrimitives(pass, 3, 1, 0, 0);
         SDL.EndGPURenderPass(pass);
 
-        if (download != 0)
-        {
-            var copy = SDL.BeginGPUCopyPass(commands.Handle);
-            if (copy == 0)
-                throw Failure("SDL_BeginGPUCopyPass");
-            var source = new SDL.GPUTextureRegion { Texture = texture, W = width, H = height, D = 1 };
-            var destination = new SDL.GPUTextureTransferInfo
-            {
-                TransferBuffer = download,
-                PixelsPerRow = (uint)(target.RowPitchBytes / 4),
-                RowsPerLayer = height
-            };
-            SDL.DownloadFromGPUTexture(copy, in source, in destination);
-            SDL.EndGPUCopyPass(copy);
-        }
+        RecordTextureDownload(commands, texture, target, download);
 
         // Fit the offscreen image to the acquired drawable without distorting its aspect ratio.
         var scale = Math.Min((double)drawable.Width / width, (double)drawable.Height / height);
         var blitWidth = Math.Max(1u, (uint)Math.Round(width * scale));
         var blitHeight = Math.Max(1u, (uint)Math.Round(height * scale));
+        BlitTexture(commands, texture, target, swapchain,
+            new((drawable.Width - blitWidth) / 2, (drawable.Height - blitHeight) / 2, blitWidth, blitHeight),
+            SDL.GPULoadOp.Clear);
+    }
+
+    private static void RecordTextureDownload(GpuCommands commands, nint texture, GpuTriangleTarget target, nint download)
+    {
+        if (download == 0)
+            return;
+        var copy = SDL.BeginGPUCopyPass(commands.Handle);
+        if (copy == 0)
+            throw Failure("SDL_BeginGPUCopyPass");
+        var source = new SDL.GPUTextureRegion { Texture = texture, W = (uint)target.Width, H = (uint)target.Height, D = 1 };
+        var destination = new SDL.GPUTextureTransferInfo
+        {
+            TransferBuffer = download,
+            PixelsPerRow = (uint)(target.RowPitchBytes / 4),
+            RowsPerLayer = (uint)target.Height
+        };
+        SDL.DownloadFromGPUTexture(copy, in source, in destination);
+        SDL.EndGPUCopyPass(copy);
+    }
+
+    private static void BlitTexture(GpuCommands commands, nint source, GpuTriangleTarget target,
+        nint destination, GpuCubeRectangle rectangle, SDL.GPULoadOp load)
+    {
         var blit = new SDL.GPUBlitInfo
         {
-            Source = new() { Texture = texture, W = width, H = height },
+            Source = new() { Texture = source, W = (uint)target.Width, H = (uint)target.Height },
             Destination = new()
             {
-                Texture = swapchain, W = blitWidth, H = blitHeight,
-                X = (drawable.Width - blitWidth) / 2, Y = (drawable.Height - blitHeight) / 2
+                Texture = destination, X = rectangle.X, Y = rectangle.Y, W = rectangle.Width, H = rectangle.Height
             },
-            LoadOp = SDL.GPULoadOp.Clear,
+            LoadOp = load,
             ClearColor = new SDL.FColor { A = 1 },
             Filter = SDL.GPUFilter.Nearest
         };

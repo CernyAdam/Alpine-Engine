@@ -159,7 +159,7 @@ public sealed partial class DesktopWindowHostTests
         private static readonly string Key = new('a', 64);
         private readonly string target;
 
-        public TriangleFixture(string target)
+        public TriangleFixture(string target, bool cube = false)
         {
             this.target = target;
             DirectoryPath = Directory.CreateTempSubdirectory("alpine-triangle-").FullName;
@@ -167,9 +167,24 @@ public sealed partial class DesktopWindowHostTests
             var (format, code, location) = target == "osx-arm64"
                 ? ("msl", "#include <metal_stdlib>"u8.ToArray(), "buffer(0)")
                 : ("dxil", "DXBC"u8.ToArray(), "b0,space3");
-            var vertex = CreateStage("vert", "vertex", "TriangleVS", "vs_6_0", 0);
-            var fragment = CreateStage("frag", "fragment", "TrianglePS", "ps_6_0", 1);
-            fragment["bindings"] = JsonNode.Parse($$"""
+            var source = cube ? "cube" : "triangle";
+            var vertex = CreateStage("vert", "vertex", cube ? "CubeVS" : "TriangleVS", "vs_6_0", cube ? 1 : 0);
+            var fragment = CreateStage("frag", "fragment", cube ? "CubePS" : "TrianglePS", "ps_6_0", cube ? 0 : 1);
+            if (cube)
+            {
+                vertex["bindings"] = JsonSerializer.SerializeToNode(new[]
+                {
+                    new
+                    {
+                        name = "CubeDraw", kind = "uniformBuffer", slot = 0, count = 1, access = "read",
+                        binding = format == "msl" ? location : "b0,space1", size = 80,
+                        members = new[] { "Column0", "Column1", "Column2", "Column3", "Tint" }
+                            .Select((name, index) => new { name, type = "float4", offset = 16 * index, size = 16 })
+                    }
+                });
+            }
+            else
+                fragment["bindings"] = JsonNode.Parse($$"""
                 [{
                   "name": "TriangleColor", "kind": "uniformBuffer", "slot": 0, "count": 1, "access": "read",
                   "binding": "{{location}}", "size": 32, "members": [
@@ -186,12 +201,12 @@ public sealed partial class DesktopWindowHostTests
 
             JsonObject CreateStage(string suffix, string stage, string entry, string profile, int uniforms)
             {
-                var id = $"triangle.{suffix}";
+                var id = $"{source}.{suffix}";
                 var artifact = $"{id}.{format}";
                 File.WriteAllBytes(Path.Combine(SetDirectory, artifact), code);
                 return new()
                 {
-                    ["id"] = id, ["artifact"] = artifact, ["source"] = "triangle.hlsl",
+                    ["id"] = id, ["artifact"] = artifact, ["source"] = $"{source}.hlsl",
                     ["stage"] = stage, ["entry"] = entry, ["profile"] = profile, ["sha256"] = TriangleShaderSet.Digest(code),
                     ["size"] = code.Length, ["samplerPairs"] = new JsonArray(), ["bindings"] = new JsonArray(),
                     ["sdlCounts"] = new JsonObject
@@ -240,6 +255,11 @@ public sealed partial class DesktopWindowHostTests
 
         public nint CreateTriangleTarget(GpuTriangleTarget target)
         {
+            if (cubeMode)
+            {
+                Record($"cubeColor:{target.Width}x{target.Height}");
+                return ++cubeResource;
+            }
             Record("triangleTarget");
             return 14;
         }
@@ -287,7 +307,8 @@ public sealed partial class DesktopWindowHostTests
 
         public void ReleaseTriangleShader(nint shader) => Record($"releaseTriangleShader:{shader}");
         public void ReleaseTrianglePipeline(nint pipeline) => Record($"releaseTrianglePipeline:{pipeline}");
-        public void ReleaseTriangleTarget(nint texture) => Record("releaseTriangleTarget");
+        public void ReleaseTriangleTarget(nint texture) =>
+            Record(cubeMode ? $"releaseCubeTexture:{texture}" : "releaseTriangleTarget");
         public void ReleaseTriangleDownload(nint download) => Record("releaseTriangleDownload");
 
         public void QueueTriangleWindowClose()

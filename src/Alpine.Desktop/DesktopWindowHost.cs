@@ -50,7 +50,8 @@ internal sealed class DesktopWindowHost(
             (gpuProbe is not null || !cancellation.IsCancellationRequested); cycle++)
         {
             var triangle = renderer?.Triangle;
-            string? triangleFailure = null;
+            var cube = renderer?.Cube;
+            string? graphicsFailure = null;
             var diagnostics = new RuntimeDiagnostics(RuntimeHostKind.Desktop, sink: runtimeSink);
             var video = new Stage(
                 () => RunStage("initializeVideo", () =>
@@ -113,6 +114,14 @@ internal sealed class DesktopWindowHost(
                         () => RunStage("releaseTriangle", triangle.Release))
                 ];
             }
+            if (cube is not null)
+            {
+                services =
+                [
+                    .. services, new Stage(() => RunStage("initializeCube", () => cube.Start(gpuProbe!.Target, renderer!)),
+                        () => RunStage("releaseCube", cube.Release))
+                ];
+            }
             if (renderer is not null)
             {
                 services =
@@ -166,7 +175,7 @@ internal sealed class DesktopWindowHost(
                 try
                 {
                     var report = triangle.Finish(diagnostics.OperationId, gpuProbe!, renderer!, pumpExit,
-                        readbackPendingAtStop, triangleFailure);
+                        readbackPendingAtStop, graphicsFailure);
                     if (!report.Passed)
                         reason = WindowExitReason.Failed;
                     WriteDiagnostic(new
@@ -180,6 +189,28 @@ internal sealed class DesktopWindowHost(
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     RecordFailure("writeTriangleEvidence", new WindowPlatformException("writeTriangleEvidence", exception.Message));
+                    reason = WindowExitReason.Failed;
+                }
+            }
+
+            if (cube is not null)
+            {
+                try
+                {
+                    var report = cube.Finish(diagnostics.OperationId, gpuProbe!, renderer!, pumpExit, graphicsFailure, JsonOptions);
+                    if (!report.Passed)
+                        reason = WindowExitReason.Failed;
+                    WriteDiagnostic(new
+                    {
+                        severity = report.Passed ? "information" : "error",
+                        subsystem = "graphics",
+                        @event = "cubeSummary",
+                        report
+                    });
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    RecordFailure("writeCubeEvidence", exception);
                     reason = WindowExitReason.Failed;
                 }
             }
@@ -326,7 +357,7 @@ internal sealed class DesktopWindowHost(
             {
                 var native = exception as WindowPlatformException;
                 var message = native?.Message ?? exception.GetType().Name;
-                triangleFailure ??= triangle is null ? null : $"{native?.Operation ?? stage}: {message}";
+                graphicsFailure ??= triangle is null && cube is null ? null : $"{native?.Operation ?? stage}: {message}";
                 WriteDiagnostic(new
                 {
                     severity = "error",
@@ -360,6 +391,8 @@ internal sealed class DesktopWindowHost(
         var started = timeProvider.GetTimestamp();
         var transform = new WindowPointerTransform(initial);
         var input = new DesktopInputState(platform, inputDiagnostics);
+        var cube = renderer?.Cube;
+        var acceptingInput = false;
         var focused = initial.Focused;
         var minimized = initial.Minimized;
         var suspended = false;
@@ -403,6 +436,7 @@ internal sealed class DesktopWindowHost(
                     {
                         detectedSleeps++;
                         host.Clock.RebaseWallTime();
+                        cube?.CancelInput();
                         Deliver(input.SetAcceptingInput(false, default));
                         UpdateInput(default);
                     }
@@ -441,7 +475,7 @@ internal sealed class DesktopWindowHost(
                         break;
                     if (renderer.FrameLimit == renderer.Attempts)
                     {
-                        if (renderer.Presented == 0 && renderer.Triangle is null)
+                        if (renderer.Presented == 0 && renderer.Triangle is null && cube is null)
                             throw new WindowPlatformException("presentClearFrame", "The bounded render loop did not present a frame.");
                         return WindowExitReason.FrameLimitReached;
                     }
@@ -486,6 +520,7 @@ internal sealed class DesktopWindowHost(
                         break;
                     case WindowEvent.Resumed:
                         resumeEvents++;
+                        cube?.CancelInput();
                         Deliver(input.SetAcceptingInput(false, change.Stamp));
                         suspended = false;
                         host.Clock.RebaseWallTime();
@@ -499,7 +534,10 @@ internal sealed class DesktopWindowHost(
             }
             else if (item is DesktopInput inputEvent)
             {
-                Deliver(input.Handle(inputEvent, transform));
+                var action = input.Handle(inputEvent, transform);
+                if (acceptingInput && cube?.HandleInput(inputEvent, input.HasCapture, action) is { } pick)
+                    WriteDiagnostic(new { severity = "information", subsystem = "graphics", @event = "cubePick", pick });
+                Deliver(action);
             }
             return null;
         }
@@ -521,8 +559,13 @@ internal sealed class DesktopWindowHost(
                 consumeAction?.Invoke(value);
         }
 
-        void UpdateInput(InputStamp stamp) =>
-            Deliver(input.SetAcceptingInput(focused && !minimized && !suspended && transform.HasSurface, stamp));
+        void UpdateInput(InputStamp stamp)
+        {
+            acceptingInput = focused && !minimized && !suspended && transform.HasSurface;
+            if (!acceptingInput)
+                cube?.CancelInput();
+            Deliver(input.SetAcceptingInput(acceptingInput, stamp));
+        }
 
         void Sample(string eventName)
         {

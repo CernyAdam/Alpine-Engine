@@ -41,6 +41,34 @@
         {"texture": "FirstImage", "sampler": "FirstSampler"},
         {"texture": "SecondImage", "sampler": "SecondSampler"}
       ]
+    },
+    {
+      "id": "cube.vert",
+      "source": "cube.hlsl",
+      "entry": "CubeVS",
+      "stage": "vertex",
+      "bindings": [
+        {
+          "name": "CubeDraw", "kind": "uniformBuffer", "slot": 0, "count": 1, "access": "read",
+          "size": 80,
+          "members": [
+            {"name": "Column0", "type": "float4", "offset": 0, "size": 16},
+            {"name": "Column1", "type": "float4", "offset": 16, "size": 16},
+            {"name": "Column2", "type": "float4", "offset": 32, "size": 16},
+            {"name": "Column3", "type": "float4", "offset": 48, "size": 16},
+            {"name": "Tint", "type": "float4", "offset": 64, "size": 16}
+          ]
+        }
+      ],
+      "samplerPairs": []
+    },
+    {
+      "id": "cube.frag",
+      "source": "cube.hlsl",
+      "entry": "CubePS",
+      "stage": "fragment",
+      "bindings": [],
+      "samplerPairs": []
     }
   ]
 }

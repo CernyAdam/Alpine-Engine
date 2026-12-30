@@ -3,7 +3,8 @@ namespace Alpine.Desktop;
 internal enum FrameResourceKind
 {
     VideoReference, Window, Device, WindowClaim, FrameContext, Commands, Fence, Transient, Readback,
-    VertexShader, FragmentShader, Pipeline, ColorTarget, DownloadBuffer, PipelineReference
+    VertexShader, FragmentShader, Pipeline, ColorTarget, DownloadBuffer, PipelineReference,
+    DepthTarget, VertexBuffer, IndexBuffer, UploadBuffer, AttachmentReference
 }
 
 internal readonly record struct FrameResourceLabel(long Id, FrameResourceKind Kind, long Generation, string Owner);
