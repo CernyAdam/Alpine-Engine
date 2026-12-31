@@ -169,9 +169,10 @@ public sealed class RuntimeHost : IDisposable
                     nextTick = checked(CompletedTicks + 1);
                     executeTick(nextTick.Value);
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
-                    Fail(DiagnosticEvent.TickFailed, DiagnosticSubsystem.Simulation, tick: nextTick);
+                    Fail(DiagnosticEvent.TickFailed, DiagnosticSubsystem.Simulation, tick: nextTick,
+                        systemFailure: error as SystemExecutionException);
                     break;
                 }
 
@@ -196,10 +197,11 @@ public sealed class RuntimeHost : IDisposable
         DiagnosticEvent eventId,
         DiagnosticSubsystem subsystem = DiagnosticSubsystem.Lifecycle,
         int? serviceStage = null,
-        long? tick = null)
+        long? tick = null,
+        SystemExecutionException? systemFailure = null)
     {
         ExitCode = 1;
         stopRequested = true;
-        Diagnostics.Record(eventId, subsystem, serviceStage, tick);
+        Diagnostics.Record(eventId, subsystem, serviceStage, tick, systemFailure);
     }
 }

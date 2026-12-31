@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Alpine.Ecs;
 
 namespace Alpine.Runtime;
@@ -12,6 +13,13 @@ public sealed class WorldSession : IDisposable
     private readonly IWorldSimulation simulation;
     private readonly RuntimeHost host;
     private readonly Action<long> executeTick;
+    private readonly WorldViewRing views;
+    private readonly Dictionary<string, WorldSystem> systems = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string System, PersistentEntityId Subject), ulong> randomDraws = [];
+    private readonly List<CommittedWorldEvent> committedEvents = [];
+    private readonly List<CommittedWorldEvent> tickEvents = [];
+    private WorldScheduler? scheduler;
+    private WorldScheduleTrace? lastSchedule;
     private readonly long maxTick;
     private readonly Dictionary<long, CommandReceipt> receipts = [];
     private readonly SortedDictionary<(long Tick, int Source, long Sequence), CommandEnvelope> commands = [];
@@ -30,18 +38,19 @@ public sealed class WorldSession : IDisposable
     private long completedTick;
     private long completedMotionSteps;
     private int motionRemainder;
-    private long committedEventCount;
 
     public WorldSession(
         World world, IWorldSimulation simulation, RuntimeDiagnostics diagnostics,
         WorldSessionOptions? options = null, TimeProvider? timeSource = null,
         params IRuntimeService[] services)
     {
+        views = new(ingress);
         this.world = world ?? throw new ArgumentNullException(nameof(world));
         this.simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
         Options = options ?? new();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Options.DomainTickMilliseconds);
         ArgumentOutOfRangeException.ThrowIfNegative(Options.MotionStepsPerDomainSecond);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Options.MaxWorkers);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Options.CommandCapacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Options.EventCapacity);
         ArgumentOutOfRangeException.ThrowIfNegative(Options.MaxPayloadBytes);
@@ -61,9 +70,60 @@ public sealed class WorldSession : IDisposable
     public RuntimeHostState State => host.State;
     public int ExitCode => host.ExitCode;
 
+    public ImmutableArray<ScheduledBatch> PlannedBatches { get; private set; } = [];
+
+    public WorldScheduleTrace? LastSchedule
+    {
+        get { lock (ingress) return lastSchedule; }
+    }
+
+    public long SkippedViews
+    {
+        get { lock (ingress) return views.Skipped; }
+    }
+
+    /// <summary>Registers a system instance for this world before startup.</summary>
+    public void RegisterSystem(WorldSystem system)
+    {
+        RequireBoundary();
+        ArgumentNullException.ThrowIfNull(system);
+        ArgumentException.ThrowIfNullOrWhiteSpace(system.Key);
+        if (State != RuntimeHostState.Created)
+            throw new InvalidOperationException("Register systems before starting the session.");
+        if (!systems.TryAdd(system.Key, system))
+            throw new InvalidOperationException($"System '{system.Key}' is already registered.");
+    }
+
+    /// <summary>Pins the two available completed presentation samples. May be called on any thread.</summary>
+    public IViewLease? AcquireLastView()
+    {
+        lock (ingress)
+            return views.Acquire();
+    }
+
+    /// <summary>Copies committed journal entries after the supplied sequence. Start with sequence zero.</summary>
+    public ImmutableArray<CommittedWorldEvent> ReadCommittedEvents(long afterSequence, int maximumCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(afterSequence);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumCount);
+        lock (ingress)
+        {
+            var start = (int)Math.Min(afterSequence, committedEvents.Count);
+            var count = Math.Min(maximumCount, committedEvents.Count - start);
+            return ImmutableArray.Create<CommittedWorldEvent>(CollectionsMarshal.AsSpan(committedEvents).Slice(start, count));
+        }
+    }
+
     public bool Start(CancellationToken lifetime = default)
     {
         RequireBoundary();
+        if (State == RuntimeHostState.Created && systems.Count != 0)
+        {
+            var plan = new WorldSchedulePlan(world, systems.Values);
+            scheduler = new(world, plan, Options.MaxWorkers);
+            PlannedBatches = plan.Trace;
+        }
+
         var started = host.Start(lifetime);
         lock (ingress)
             accepting = started;
@@ -180,9 +240,14 @@ public sealed class WorldSession : IDisposable
         RequireBoundary();
         lock (ingress)
         {
-            return new(Options, completedTick, completedMotionSteps, motionRemainder, committedEventCount,
+            return new(Options, completedTick, completedMotionSteps, motionRemainder, committedEvents.Count,
                 host.Clock.CaptureState(), [.. pauseReasons], [.. receipts.Values.OrderBy(entry => entry.Command.Id)],
-                [.. events.Values]);
+                [.. events.Values])
+            {
+                RandomCursors = [.. randomDraws.OrderBy(item => item.Key.System, StringComparer.Ordinal)
+                    .ThenBy(item => item.Key.Subject.Value)
+                    .Select(item => new SimulationRandomCursor(item.Key.System, item.Key.Subject, item.Value))]
+            };
         }
     }
 
@@ -195,6 +260,14 @@ public sealed class WorldSession : IDisposable
         CloseIngress();
         host.Dispose();
         world.Dispose();
+        scheduler = null;
+        systems.Clear();
+        randomDraws.Clear();
+        lock (ingress)
+        {
+            views.Close();
+            committedEvents.Clear();
+        }
         disposed = true;
     }
 
@@ -232,25 +305,51 @@ public sealed class WorldSession : IDisposable
         SealIngress(context);
         try
         {
-            var nextEventCount = checked(committedEventCount + dueEvents.Count);
             foreach (var command in dueCommands)
                 results.Add(new(command.Id, tick, ApplyCommand(command)));
-            foreach (var scheduledEvent in dueEvents)
-                simulation.ApplyEvent(world, scheduledEvent);
-            simulation.AdvanceTick(world, context);
+
+            WorldScheduler.TickOutput? output = null;
+            if (scheduler is null)
+            {
+                ApplyDueEvents(tick);
+                simulation.AdvanceTick(world, context);
+            }
+            else
+            {
+                bool wantsView;
+                lock (ingress)
+                    wantsView = views.CanWrite;
+                output = scheduler.Execute(context, wantsView, randomDraws, tickEvents, phase =>
+                {
+                    if (phase == WorldPhase.Availability)
+                        ApplyDueEvents(tick);
+                    if (phase == WorldPhase.Settlement)
+                        simulation.AdvanceTick(world, context);
+                });
+                randomDraws.EnsureCapacity(checked(randomDraws.Count + output.Draws.Count));
+            }
 
             if (requestedPauses is { } pauses)
                 ApplyPauses(pauses);
             lock (ingress)
             {
+                committedEvents.EnsureCapacity(checked(committedEvents.Count + tickEvents.Count));
                 foreach (var command in dueCommands)
                     commands.Remove(CommandKey(command));
                 foreach (var result in results)
                     receipts[result.Id] = receipts[result.Id] with { Result = result };
                 foreach (var scheduledEvent in dueEvents)
                     events.Remove(EventKey(scheduledEvent));
+                foreach (var entry in tickEvents)
+                    committedEvents.Add(entry with { Sequence = committedEvents.Count + 1L });
+                if (output is not null)
+                {
+                    foreach (var (key, count) in output.Draws)
+                        randomDraws[key] = count;
+                    views.Publish(output.View);
+                    lastSchedule = output.Trace;
+                }
 
-                committedEventCount = nextEventCount;
                 completedMotionSteps = nextMotion;
                 motionRemainder = (int)(motion % 1000);
                 completedTick = tick;
@@ -262,6 +361,16 @@ public sealed class WorldSession : IDisposable
             dueCommands.Clear();
             dueEvents.Clear();
             results.Clear();
+            tickEvents.Clear();
+        }
+    }
+
+    private void ApplyDueEvents(long tick)
+    {
+        foreach (var scheduledEvent in dueEvents)
+        {
+            simulation.ApplyEvent(world, scheduledEvent);
+            tickEvents.Add(new(0, tick, scheduledEvent.Kind, scheduledEvent.Payload) { Scheduled = scheduledEvent });
         }
     }
 

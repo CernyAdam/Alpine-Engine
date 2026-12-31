@@ -23,7 +23,11 @@ public sealed record RuntimeDiagnostic(
     DateTimeOffset Utc,
     long? Tick,
     int? ServiceStage,
-    string? Message);
+    string? Message)
+{
+    public string? SystemKey { get; init; }
+    public WorldPhase? Phase { get; init; }
+}
 
 public interface IRuntimeDiagnosticSink
 {
@@ -69,9 +73,10 @@ public sealed class RuntimeDiagnostics
         DiagnosticEvent eventId,
         DiagnosticSubsystem subsystem = DiagnosticSubsystem.Lifecycle,
         int? serviceStage = null,
-        long? tick = null)
+        long? tick = null,
+        SystemExecutionException? systemFailure = null)
     {
-        // The serialized schema uses fixed messages and numeric context. Exceptions can contain private data.
+        // Log fixed messages and registered system keys. Exceptions can contain private data.
         var message = eventId switch
         {
             DiagnosticEvent.ServiceInitializationFailed =>
@@ -91,7 +96,11 @@ public sealed class RuntimeDiagnostics
         var entry = new RuntimeDiagnostic(
             message is null ? DiagnosticSeverity.Information : DiagnosticSeverity.Error,
             subsystem, eventId, RuntimeInfo.InformationalVersion, OperationId, host,
-            DateTimeOffset.UtcNow, tick, serviceStage, message);
+            DateTimeOffset.UtcNow, tick, serviceStage, message)
+        {
+            SystemKey = systemFailure?.SystemKey,
+            Phase = systemFailure?.Phase
+        };
 
         if (history.Count == historyCapacity)
             history.Dequeue();

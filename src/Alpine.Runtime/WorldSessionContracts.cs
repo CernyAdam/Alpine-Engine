@@ -11,6 +11,7 @@ public sealed record WorldSessionOptions
     public FixedStepBackpressure Backpressure { get; init; } = new(32, 4096);
     public int DomainTickMilliseconds { get; init; } = 1000;
     public int MotionStepsPerDomainSecond { get; init; }
+    public int MaxWorkers { get; init; } = 1;
     public int CommandCapacity { get; init; } = 256;
     public int EventCapacity { get; init; } = 256;
     public int MaxPayloadBytes { get; init; } = 4096;
@@ -57,4 +58,8 @@ public sealed record WorldSessionState(
     FixedStepState Clock,
     ImmutableArray<string> PauseReasons,
     ImmutableArray<CommandReceipt> Commands,
-    ImmutableArray<ScheduledEvent> PendingEvents);
+    ImmutableArray<ScheduledEvent> PendingEvents)
+{
+    public int RandomStreamVersion { get; init; } = SimulationRandom.Version;
+    public ImmutableArray<SimulationRandomCursor> RandomCursors { get; init; } = [];
+}

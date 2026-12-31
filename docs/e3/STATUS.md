@@ -8,7 +8,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-02 | Passed | macOS arm64, A06 passed in Debug and Release at 16, 32 and 64 KiB. 19 focused checks in each configuration and 157 Release tests passed. [Storage contract](storage.md) |
 | E3-03 | Passed | macOS arm64, 26 focused checks in Debug and Release including A06 at 16, 32 and 64 KiB. Serial comparison and all 164 Release tests passed. [Query contract](queries.md) |
 | E3-04 | Passed | macOS arm64, 35 focused checks in Debug and Release, 179 Release tests and all eight E1 verifier checks passed. The schema 1 replay matched the reference bytes. [Session contract](ticks.md) |
-| E3-05 | Pending | Phase plan, parallel jobs and view leases |
+| E3-05 | Passed | macOS arm64, 33 focused checks per configuration, 190 Release tests and all eight automated E1 checks passed. Serial and parallel journals matched with up to three concurrent jobs. [Scheduler contract](scheduler.md) |
 | E3-06 | Pending | Synthetic graph, revisions and closures |
 | E3-07 | Pending | A07 serial and parallel seat allocation over a full day |
 | E3-08 | Pending | Scene serialization, IDs and unknown payloads |
@@ -194,3 +194,47 @@ Append a dated entry for each run below.
 - The motion case counted 120 synthetic steps in one domain second and 51 steps over 25 intervals of 17 ms. The overload case capped frames at four ticks, reduced 4× accrual to 1× with eight ticks of debt, drained 10 outstanding ticks and committed the queued command at tick 15. The runaway case halted at tick 0 with 84 ticks of debt and retained its command and event. Other checks covered queue saturation and retry, changed ID contents, invalid revisions and payloads, overlapping reasons, a declared sleep gap, cancellation during a tick and failed-tick receipt isolation. Captures reproduced a 3/4 tick fraction with two timestamp frequencies and retained sorted reason keys and command receipts.
 - The display-free schema 1 replay matched reference bytes with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. Retained receipts include `artifacts/e3-04/prerequisite-ecs.trx`, `debug-ticks.trx`, `release-ticks.trx`, `release-all.trx` and `replay.json` in that directory, plus `artifacts/e1-verify/2763e9cd6db54a1694f19fda77a5344c.json`. Their digests and raw log digests are in `artifacts/e3-04/SHA256SUMS`, SHA-256 `c1e35d0f68b36968b807e4004f7406017d69933564207fb2b2e2cdbf1b26b6ca`.
 - This run supplies macOS managed evidence, including simulated sleep. Physical Windows, native pair and clean offline desktop gaps from E1 and E2 remain open. E3-10 owns checkpoint encoding and reload. The next action is [E3-05 · Schedule six phases and publish immutable views](prompts/05-scheduler.md).
+
+### E3-05 · 2026-12-31
+
+- Started from clean revision `422feedb855f2f5993395c50e8a762645a4dcd84`. Verified E3-04 on that checkout with a locked restore, a Release build and all 35 focused session, clock, host, replay and dependency tests. Tested the uncommitted E3-05 changes on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405 and .NET 10.0.16.
+- Added `WorldScheduling.cs`, `WorldSchedulePlan.cs`, `WorldScheduler.cs`, `SystemWork.cs`, `SimulationRandom.cs` and `WorldViewRing.cs` in `src/Alpine.Runtime/`. Updated `WorldSession.cs`, `WorldSessionContracts.cs`, `RuntimeHost.cs` and `RuntimeDiagnostics.cs` in that project and `src/Alpine.Ecs/World.cs`. The new session APIs cover registration, the planned batches, completed phase traces, view leases, journal paging and captured random cursors. The scheduler uses the E3-03 query and structural barriers. The existing session owner applies ordered proposals and publishes completed state. Added `tests/Alpine.Tests/WorldSchedulerTests.cs` and the [scheduler contract](scheduler.md). Project dependencies and lock files had no changes.
+- Ran the following commands at the Git root. The clean prerequisite used the locked restore and serial Release build before the prerequisite filter. The first sandboxed prerequisite test exited 1 when VSTest could not bind localhost. The retry, focused and full tests and E1 verifier had localhost access. Locked restores used the existing package cache with remote NuGet audit disabled.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  prerequisite='FullyQualifiedName~WorldSessionTests|FullyQualifiedName~FixedStepClockTests|FullyQualifiedName~RuntimeHostTests|FullyQualifiedName~HeadlessReplayTests|FullyQualifiedName~DependencyTests'
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$prerequisite" \
+    --logger 'trx;LogFileName=prerequisite-ticks.trx' --results-directory artifacts/e3-05 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+
+  # Repeat the locked restore and Release build above after applying E3-05.
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter='FullyQualifiedName~WorldSchedulerTests|FullyQualifiedName~WorldSessionTests|FullyQualifiedName~EcsQueryTests'
+  LC_ALL=en_US.UTF-8 dotnet test Alpine.slnx --configuration Debug --no-build -m:1 -nr:false --filter "$filter" \
+    --logger 'console;verbosity=detailed' --logger 'trx;LogFileName=debug-focused.trx' \
+    --results-directory artifacts/e3-05 -- RunConfiguration.TreatNoTestsAsError=true
+  LC_ALL=fr_FR.UTF-8 dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$filter" \
+    --logger 'console;verbosity=detailed' --logger 'trx;LogFileName=release-focused.trx' \
+    --results-directory artifacts/e3-05 -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-05 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-05/replay.json
+  cmp "$reference" artifacts/e3-05/replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- The successful commands exited 0. Both builds reported zero warnings and errors. The focus runs each passed 33 of 33, including 11 scheduler, 15 session and seven query cases. The full Release suite and the E1 verifier each passed 190 of 190 with zero failures or skips. All eight automated E1 checks passed, including three fresh-process schema 1 replays, isolated Core package consumption and SDL 3.4.20 diagnostics. The three separately listed interactive E1 checks reported `manualOptInRequired`.
+- Scheduler fixture version 1 used seed 41005 and 32 KiB chunks. Separate Debug and Release test processes, with US English and French locale settings respectively, matched the 12 expected stream draws and all four cursors at three draws per subject. Each run advanced three ticks with four created entities and 18 journal entries. The first of the six allocation requests won the sole seat. Limits of one, two and four workers ran one, two and three logical decision partitions respectively, with observed peaks of one, two and three concurrent jobs. Reversing registration and repartitioning the subjects produced the same event sequence and winner. There was no divergence.
+- At tick 3 the trace was Ingress (1 batch, 4 jobs) → Availability (0, 0) → Decisions (1, 1–3) → Allocation (1, 2) → Settlement (0, 0) → Publication (1, 1). Each phase completed its named structural barrier. The independent job fixture observed two threads and a peak of two jobs. Its second callback completed its output before the first, and the owner committed events in plan order. A reader pinning samples 1 and 2 retained their original bytes while the session skipped two views, retained all six events and resumed publication at tick 6. Cancellation during work completed the current tick. The injected Decisions failure joined its sibling, discarded the pending structural command, reported system `b-fault` and kept tick 1 as the last published tick.
+- The display-free Gate replay matched the reference byte for byte with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The final state fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` for `artifacts/e3-05/replay.json` and `ef83f0534ea3840da7e48e4fe9f4e84ccff58610da457259613a5aa8d05e4093` for `artifacts/e1-verify/d2aa89a3c3d24b92ae4b799c01cf3778.json`. The retained log, test receipt and replay digests are in `artifacts/e3-05/SHA256SUMS`, SHA-256 `5d55736c606015b50eb0b763ded368609b372dd1c7607f44bc1ad2f55459765f`.
+- Open checks are native Windows x64 and cross-host replay, the later full-day workload and portable checkpoint restart, and the E1 and E2 platform gaps recorded above. Next action is [E3-06 · Route requests on a revisioned synthetic graph](prompts/06-graph.md).

@@ -47,6 +47,7 @@ public sealed partial class World : IDisposable
 
         ArgumentOutOfRangeException.ThrowIfZero(initialGeneration);
         ChunkBudget = chunkBudget;
+        Seed = seed;
         this.initialGeneration = initialGeneration;
         random = new(seed);
         Components = new(EntityGate);
@@ -58,6 +59,7 @@ public sealed partial class World : IDisposable
     public ComponentRegistry Components { get; }
     public WorldWriter Writer { get; }
     public int ChunkBudget { get; }
+    public int Seed { get; }
     internal object EntityGate { get; } = new();
 
     public EntityReference Create(PersistentEntityId id) => Writer.Create(id);
@@ -267,6 +269,13 @@ public sealed partial class World : IDisposable
         coldAllocations++;
         if (previous is not null)
             coldReleases++;
+    }
+
+    public bool HasResource(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ObjectDisposedException.ThrowIf(disposed, this);
+        return resources.ContainsKey(type);
     }
 
     public void SetResource<T>(T value) where T : unmanaged
