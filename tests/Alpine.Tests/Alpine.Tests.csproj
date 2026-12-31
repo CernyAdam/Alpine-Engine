@@ -46,6 +46,8 @@
     <Compile Include="../../src/Alpine.Platform.Sdl/IDesktopFramePlatform.cs" Link="IDesktopFramePlatform.cs" />
     <None Include="../../docs/e1/examples/gate-reference.json" Link="gate-reference.json"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/e3/examples/route-graph-v1.json" Link="route-graph-v1.json"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="RecordHeadlessOutputDirectory" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">

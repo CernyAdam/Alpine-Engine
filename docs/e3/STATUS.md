@@ -9,7 +9,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-03 | Passed | macOS arm64, 26 focused checks in Debug and Release including A06 at 16, 32 and 64 KiB. Serial comparison and all 164 Release tests passed. [Query contract](queries.md) |
 | E3-04 | Passed | macOS arm64, 35 focused checks in Debug and Release, 179 Release tests and all eight E1 verifier checks passed. The schema 1 replay matched the reference bytes. [Session contract](ticks.md) |
 | E3-05 | Passed | macOS arm64, 33 focused checks per configuration, 190 Release tests and all eight automated E1 checks passed. Serial and parallel journals matched with up to three concurrent jobs. [Scheduler contract](scheduler.md) |
-| E3-06 | Pending | Synthetic graph, revisions and closures |
+| E3-06 | Passed | macOS arm64, 42 focused checks per configuration, 199 Release tests and all eight automated E1 checks passed. The departure-tick closure blocked admission with both one and two active workers. [Graph contract and fixture](graph.md) |
 | E3-07 | Pending | A07 serial and parallel seat allocation over a full day |
 | E3-08 | Pending | Scene serialization, IDs and unknown payloads |
 | E3-09 | Pending | Hierarchy, instances and staged activation |
@@ -238,3 +238,49 @@ Append a dated entry for each run below.
 - At tick 3 the trace was Ingress (1 batch, 4 jobs) → Availability (0, 0) → Decisions (1, 1–3) → Allocation (1, 2) → Settlement (0, 0) → Publication (1, 1). Each phase completed its named structural barrier. The independent job fixture observed two threads and a peak of two jobs. Its second callback completed its output before the first, and the owner committed events in plan order. A reader pinning samples 1 and 2 retained their original bytes while the session skipped two views, retained all six events and resumed publication at tick 6. Cancellation during work completed the current tick. The injected Decisions failure joined its sibling, discarded the pending structural command, reported system `b-fault` and kept tick 1 as the last published tick.
 - The display-free Gate replay matched the reference byte for byte with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The final state fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` for `artifacts/e3-05/replay.json` and `ef83f0534ea3840da7e48e4fe9f4e84ccff58610da457259613a5aa8d05e4093` for `artifacts/e1-verify/d2aa89a3c3d24b92ae4b799c01cf3778.json`. The retained log, test receipt and replay digests are in `artifacts/e3-05/SHA256SUMS`, SHA-256 `5d55736c606015b50eb0b763ded368609b372dd1c7607f44bc1ad2f55459765f`.
 - Open checks are native Windows x64 and cross-host replay, the later full-day workload and portable checkpoint restart, and the E1 and E2 platform gaps recorded above. Next action is [E3-06 · Route requests on a revisioned synthetic graph](prompts/06-graph.md).
+
+### E3-06 · 2026-12-31
+
+- Started from clean revision `f68d8324cebbeb04a5c6572f52d33aaf70224008`. Verified E3-05 there with a locked restore, a Release build and all 33 scheduler, session and query tests. Tested the uncommitted E3-06 changes on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405 and .NET 10.0.16.
+- Added `src/Alpine.Runtime/RouteGraph.cs` and `RouteSearch.cs`. The new APIs publish validated immutable revisions, return bounded forward and reverse reachability and shortest paths, and recheck stamped proposals at admission. Search expands by accumulated cost and node ID, visits edges by edge ID, and retains the first equal-cost predecessor. Exact path sums use `UInt128` for nonnegative `long` edge costs. Added `tests/Alpine.Tests/RouteGraphTests.cs`, updated `Alpine.Tests.csproj` to copy the [version 1 fixture](examples/route-graph-v1.json), and documented the [contract, expected paths and timeline](graph.md). There were no dependency or package lock changes.
+- Ran the following commands at the Git root. Locked restores used the existing package cache with remote NuGet audit disabled. The first sandboxed prerequisite test exited 1 when VSTest could not bind localhost. The retry, focused and full tests and the verifier ran with localhost access.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  prerequisite='FullyQualifiedName~WorldSchedulerTests|FullyQualifiedName~WorldSessionTests|FullyQualifiedName~EcsQueryTests'
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$prerequisite" \
+    --logger 'trx;LogFileName=prerequisite-e3-05.trx' --results-directory artifacts/e3-06 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+
+  # Repeat the locked restore and Release build above with the E3-06 changes.
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter="FullyQualifiedName~RouteGraphTests|$prerequisite"
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$filter" \
+    --logger 'console;verbosity=detailed' --logger 'trx;LogFileName=release-focused.trx' \
+    --results-directory artifacts/e3-06 -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Debug --no-build -m:1 -nr:false --filter "$filter" \
+    --logger 'console;verbosity=detailed' --logger 'trx;LogFileName=debug-focused.trx' \
+    --results-directory artifacts/e3-06 -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-06 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-06/replay.json
+  cmp "$reference" artifacts/e3-06/replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  shasum -a 256 -c artifacts/e3-06/SHA256SUMS
+  ```
+
+- The successful commands exited 0. Both builds reported zero warnings and errors. The focus runs each passed 42 of 42, including all nine graph cases. The full Release suite and the E1 verifier each passed 199 of 199 with zero failures or skips. All eight automated E1 checks passed. The three interactive E1 checks reported `manualOptInRequired`.
+- The version 1 graph fixture has six nodes, seven edges, seed 41006, and three one-second ticks. Each session used 32 KiB chunks and two callers. The open and reopened path was `[101, 103, 105]` at cost 5 with five expansions. Filtering edge 101 selected `[102, 104, 105]` at the same cost and expansion count. Closing 105 produced unreachable after four expansions. A budget of four on the open graph produced deferred with four expansions and no path. Normal, reversed and eight seeded shuffled insertion orders matched all seven expected cases. An independent Python enumeration of simple routes confirmed the route costs and absence of routes for the unreachable cases. The fixture digest is `e1dfdf1adfa8a941e6c66a042515ab09e542ca04bf639fd196dc92fc61aaef46`.
+- Ticks 1, 2 and 3 published revisions 1, 2 and 3. At the tick 2 departure, the retained revision 1 proposal required retry and both fresh requests waited. At ticks 1 and 3 both fresh paths were admitted. A worker held a revision 1 search open while revision 2 published and still returned the exact revision 1 path. Duplicate IDs, missing endpoints and negative costs preserved the last good revision. Zero-cost loops, parallel edges, a path costing twice `long.MaxValue`, cancellation during an expansion, a superseded request and a reused entity slot all matched their expected outcomes.
+- The one- and two-worker runs observed peaks of one and two jobs. The parallel Decisions jobs staged their outputs in reverse order, and the owner committed request 1 before request 2 in both runs. The phase trace (batches/jobs) was Ingress (0/0) → Availability (1/1) → Decisions (1/2) → Allocation (1/1) → Settlement (0/0) → Publication (0/0). Each journal had four scheduled events and six admission outcomes in matching order. There was no divergence.
+- The display-free schema 1 Gate replay matched the reference bytes, with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The final state fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` for `artifacts/e3-06/replay.json` and `6c971809166f570cd7f8cba718fc286355839f1d2e4c573b187e1572fb31d50c` for `artifacts/e1-verify/4017059c7ebf4ca68de249ccf03d56a4.json`. The retained log, test receipt and replay digests are in `artifacts/e3-06/SHA256SUMS`, SHA-256 `61d8361da8532f8e9eb119852f36ad5d3ea644657c4f0bb5a3b00dbad55f38f4`.
+- Native Windows x64, cross-host comparison, the E1 and E2 desktop gaps above, the full-day A07 workload and portable checkpoint restart remain open. Next action is [E3-07 · Allocate the last seat and replay a full day](prompts/07-day.md), using the version 1 routing fixture.

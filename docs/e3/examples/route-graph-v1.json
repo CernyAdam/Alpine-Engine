@@ -1,0 +1,36 @@
+{
+  "Version": 1,
+  "Seed": 41006,
+  "Nodes": [1, 2, 3, 4, 5, 6],
+  "Edges": [
+    { "Id": 101, "From": 1, "To": 2, "Cost": 2 },
+    { "Id": 102, "From": 1, "To": 3, "Cost": 2 },
+    { "Id": 103, "From": 2, "To": 4, "Cost": 2 },
+    { "Id": 104, "From": 3, "To": 4, "Cost": 2 },
+    { "Id": 105, "From": 4, "To": 5, "Cost": 1 },
+    { "Id": 106, "From": 2, "To": 1, "Cost": 2 },
+    { "Id": 107, "From": 3, "To": 2, "Cost": 1 }
+  ],
+  "Publications": [
+    { "Tick": 1, "Revision": 1, "ClosedEdges": [] },
+    { "Tick": 2, "Revision": 2, "ClosedEdges": [105] },
+    { "Tick": 3, "Revision": 3, "ClosedEdges": [] }
+  ],
+  "DepartureTick": 2,
+  "Paths": [
+    { "Name": "open", "Revision": 1, "From": 1, "To": 5, "Exclude": [], "Budget": 5,
+      "Status": "Complete", "Expansions": 5, "Cost": 5, "Edges": [101, 103, 105] },
+    { "Name": "closed", "Revision": 2, "From": 1, "To": 5, "Exclude": [], "Budget": 4,
+      "Status": "Unreachable", "Expansions": 4, "Cost": null, "Edges": [] },
+    { "Name": "reopened", "Revision": 3, "From": 1, "To": 5, "Exclude": [], "Budget": 5,
+      "Status": "Complete", "Expansions": 5, "Cost": 5, "Edges": [101, 103, 105] },
+    { "Name": "filtered", "Revision": 1, "From": 1, "To": 5, "Exclude": [101], "Budget": 5,
+      "Status": "Complete", "Expansions": 5, "Cost": 5, "Edges": [102, 104, 105] },
+    { "Name": "isolated", "Revision": 1, "From": 1, "To": 6, "Exclude": [], "Budget": 5,
+      "Status": "Unreachable", "Expansions": 5, "Cost": null, "Edges": [] },
+    { "Name": "one-way", "Revision": 1, "From": 5, "To": 4, "Exclude": [], "Budget": 1,
+      "Status": "Unreachable", "Expansions": 1, "Cost": null, "Edges": [] },
+    { "Name": "budget", "Revision": 1, "From": 1, "To": 5, "Exclude": [], "Budget": 4,
+      "Status": "Deferred", "Expansions": 4, "Cost": null, "Edges": [] }
+  ]
+}
