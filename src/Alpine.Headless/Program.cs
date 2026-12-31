@@ -1,3 +1,5 @@
 using Alpine.Headless;
 
-return ReplayCli.Run(args, Console.Out, Console.Error);
+return args is ["--day", ..]
+    ? DayReplayCli.Run(args, Console.Out, Console.Error)
+    : ReplayCli.Run(args, Console.Out, Console.Error);

@@ -153,7 +153,7 @@ public sealed class HeadlessReplayTests
         StringAssert.StartsWith(result.GetProperty("runtime").GetString()!, ".NET");
     }
 
-    private static async Task<(int ExitCode, string Output, string Error)> RunHeadless(params string[] args)
+    internal static async Task<(int ExitCode, string Output, string Error)> RunHeadless(params string[] args)
     {
         var directory = DependencyTests.HeadlessOutputDirectory;
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")

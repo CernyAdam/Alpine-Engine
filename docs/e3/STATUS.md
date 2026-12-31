@@ -10,7 +10,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-04 | Passed | macOS arm64, 35 focused checks in Debug and Release, 179 Release tests and all eight E1 verifier checks passed. The schema 1 replay matched the reference bytes. [Session contract](ticks.md) |
 | E3-05 | Passed | macOS arm64, 33 focused checks per configuration, 190 Release tests and all eight automated E1 checks passed. Serial and parallel journals matched with up to three concurrent jobs. [Scheduler contract](scheduler.md) |
 | E3-06 | Passed | macOS arm64, 42 focused checks per configuration, 199 Release tests and all eight automated E1 checks passed. The departure-tick closure blocked admission with both one and two active workers. [Graph contract and fixture](graph.md) |
-| E3-07 | Pending | A07 serial and parallel seat allocation over a full day |
+| E3-07 | Passed | macOS arm64, all five full-day runs matched across 288 ticks and one or three active workers. The wrong-winner control exited 4 at the first event. 202 Release tests and all eight automated E1 checks passed. [A07 fixture and commands](day.md) |
 | E3-08 | Pending | Scene serialization, IDs and unknown payloads |
 | E3-09 | Pending | Hierarchy, instances and staged activation |
 | E3-10 | Pending | A08 changed chunk layout and checkpoint continuation |
@@ -284,3 +284,59 @@ Append a dated entry for each run below.
 - The one- and two-worker runs observed peaks of one and two jobs. The parallel Decisions jobs staged their outputs in reverse order, and the owner committed request 1 before request 2 in both runs. The phase trace (batches/jobs) was Ingress (0/0) → Availability (1/1) → Decisions (1/2) → Allocation (1/1) → Settlement (0/0) → Publication (0/0). Each journal had four scheduled events and six admission outcomes in matching order. There was no divergence.
 - The display-free schema 1 Gate replay matched the reference bytes, with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The final state fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` for `artifacts/e3-06/replay.json` and `6c971809166f570cd7f8cba718fc286355839f1d2e4c573b187e1572fb31d50c` for `artifacts/e1-verify/4017059c7ebf4ca68de249ccf03d56a4.json`. The retained log, test receipt and replay digests are in `artifacts/e3-06/SHA256SUMS`, SHA-256 `61d8361da8532f8e9eb119852f36ad5d3ea644657c4f0bb5a3b00dbad55f38f4`.
 - Native Windows x64, cross-host comparison, the E1 and E2 desktop gaps above, the full-day A07 workload and portable checkpoint restart remain open. Next action is [E3-07 · Allocate the last seat and replay a full day](prompts/07-day.md), using the version 1 routing fixture.
+
+### E3-07 · 2026-12-31
+
+- Started from clean revision `c96fe23b94d392bb4f372ae8b910a99161f81be6`. Verified E3-06 in that checkout with a locked restore, a Release build and all 42 graph, scheduler, session and query checks. Tested the uncommitted E3-07 changes on macOS 27.3.1 (26C91), arm64 OS and process, SDK 10.0.405 and .NET 10.0.16.
+- Added `src/Alpine.Headless/Day/DayScenario.cs`, `DayFixture.cs`, `DayReplay.cs` and `DayReplayCli.cs`. Updated `src/Alpine.Headless/Program.cs` and the help in `ReplayCli.cs` for `--day conformance|fast|full` and schema 1 day reports. Added `tests/Alpine.Tests/HeadlessDayTests.cs` and reused the fresh-process launcher from `HeadlessReplayTests.cs`. Added the [fixture, compact expected cases and reproduction commands](day.md). Reused the public session, route, ECS and scheduler APIs. Package locks and project dependencies were unchanged.
+- Ran the following commands at the Git root. The configured-source baseline restore was interrupted and returned 1. The successful locked restores used the existing package cache with remote NuGet audit disabled. The sandboxed prerequisite test returned 1 because VSTest could not bind localhost. The retry, focused and full tests and the verifier ran with localhost access.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  prerequisite='FullyQualifiedName~RouteGraphTests|FullyQualifiedName~WorldSchedulerTests|FullyQualifiedName~WorldSessionTests|FullyQualifiedName~EcsQueryTests'
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$prerequisite" \
+    --logger 'trx;LogFileName=prerequisite-e3-06.trx' --results-directory artifacts/e3-07 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+
+  # Repeat the locked restore and Release build above after applying E3-07.
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter='FullyQualifiedName~HeadlessDayTests|FullyQualifiedName~HeadlessReplayTests|FullyQualifiedName~RouteGraphTests|FullyQualifiedName~DependencyTests'
+  for configuration in Debug Release; do
+    receipt=$(printf '%s' "$configuration" | tr '[:upper:]' '[:lower:]')-focused
+    dotnet test Alpine.slnx --configuration "$configuration" --no-build -m:1 -nr:false --filter "$filter" \
+      --logger "trx;LogFileName=$receipt.trx" --results-directory artifacts/e3-07 \
+      -- RunConfiguration.TreatNoTestsAsError=true
+  done
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-07 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-07/gate.json
+  cmp "$reference" artifacts/e3-07/gate.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  shasum -a 256 -c artifacts/e3-07/SHA256SUMS
+  ```
+
+- The successful commands exited 0. Both builds reported zero warnings and errors. The focus runs each passed 18 of 18, including three day, four Gate, nine graph and two dependency tests. The full Release suite and the E1 verifier each passed 202 of 202, with zero failures or skips. All eight automated foundation checks passed. The three interactive E1 checks reported `manualOptInRequired`. Gate replay matched the existing reference bytes and retained fingerprint `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`.
+- Ran the nine display-free commands in the [run guide](day.md#reproduce) in fresh Headless processes. Each successful comparison exited 0. Fixture version 1 used world seed 41007 and 32 KiB chunks throughout. Conformance used 20 one-second ticks. The serial and reversed cases observed one and two concurrent decision jobs, with reversed staging `[1, 0]` at tick 10. The case applied six unique envelopes, detected one duplicate and committed one departure event with ID 9001. At ticks 11 and 20 the public view and journal checks showed agents 10, 20 and 30 in seats 1, 2 and 3, with agent 40 waiting.
+- The seeded cases used arrival seed 7007 and five-minute ticks. The 12-tick fast run matched with one and three workers. Dispatch 100011 seated party 10 in seats 1–2 and party 20 in seat 3. Tick 4 closed station 1 before dispatch and rerouted party 30 onto station 2 dispatch 100042. Fast totals were 30 parties, 68 people, 11 parties and 18 people boarded, 10 departures, two blocked departures, three rerouted parties, 15 committed events and 186 units transferred.
+- The 288-tick day applied 936 commands. Across all runs, 289 of 582 parties and 653 of 1,431 people boarded. 293 parties and 778 people waited. There were 252 departures, 36 blocked departures, 28 rerouted parties, 72 availability changes, 289 balanced postings and 360 committed events. Equal debits and credits transferred 6,813 units. Party wallets retained 30,842 of the 37,655 issued units. Ordered seats and parties, dispatch IDs, events, resource digests and complete state at ticks 0, 1, 4, 7, 10, 12, 72, 144, 216 and 288 all agreed.
+
+  | Full-day run | Observed threads / peak jobs | Tick 1 staging | Frames | Decision jobs | Elapsed ms |
+  |---|---:|---|---:|---:|---:|
+  | Serial step | 1 / 1 | 0 | 0 | 288 | 295.4 |
+  | Parallel step | 3 / 3 | 2, 0, 1 | 0 | 864 | 264.0 |
+  | Reversed parallel step | 3 / 3 | 2, 1, 0 | 0 | 864 | 270.4 |
+  | Reversed parallel irregular | 3 / 3 | 2, 1, 0 | 89 | 864 | 270.8 |
+  | Serial irregular | 1 / 1 | 0 | 89 | 288 | 255.3 |
+
+- The deliberate expected-winner change kept every total identical and exited 4 with empty standard output. The first divergence was tick 1, resource `station/1`, dispatch 100011, journal sequence 1, seat 3. The expected party was 30 and the actual party was 20. The successful comparisons had no divergence.
+- Retained reports, timings, the failure receipt and test logs are under `artifacts/e3-07/`. The digest manifest `artifacts/e3-07/SHA256SUMS` verified successfully and has SHA-256 `180ce6ca11d27b6ca41570768f59ea8604ea4db5cb660a2b2c7dc301862180f3`. It includes the serial full-day report, SHA-256 `a6c04be79eddeecb657edd174865599ba576f8e288ba47ae9eaf2c6e24f2da81`, and the verifier receipt `artifacts/e1-verify/8dd236d5bf2a464f8e1ed187ccb741be.json`, SHA-256 `36c6d3f08bace40722c00e32af52435bbb199c9aaef5e79ad2b8e074c2c36351`.
+- Open checks are E3-10 reload into a different chunk layout, the editor-launched conformance leg, native Windows x64, cross-host comparison and the E1 and E2 desktop gaps above. Next action is [E3-08 · Round-trip scene IDs and component fields](prompts/08-scenes.md).

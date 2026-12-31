@@ -22,6 +22,7 @@ internal static class ReplayCli
           --scenario gate --seed INT32 --ticks 0..10000
           --replay PATH
           [--report PATH] [--expect PATH] [--culture NAME] [--frames-ms N[,N...]]
+          --day conformance|fast|full [--workers 1..3] [--reverse] [--irregular-frames] [--expect PATH]
           --diagnostics
           --help
 
