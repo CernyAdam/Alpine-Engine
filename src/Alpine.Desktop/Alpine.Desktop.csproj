@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../samples/Carriers/*.cs" Link="Carriers/%(Filename)%(Extension)" />
     <ProjectReference Include="../Alpine.Platform.Sdl/Alpine.Platform.Sdl.csproj" />
     <ProjectReference Include="../Alpine.Runtime/Alpine.Runtime.csproj" />
   </ItemGroup>

@@ -14,7 +14,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-08 | Passed | macOS arm64, 36 focused checks per configuration, 223 Release tests and all eight automated E1 checks passed. Scene bytes matched under en-US and fr-FR. [Scene format and fixture](scenes.md) |
 | E3-09 | Passed | macOS arm64, 60 focused checks in Debug and Release, 234 Release tests and all eight automated E1 checks passed. The fixture retired 25 presentation revisions with zero outstanding ownership and preserved 26 independent simulation ticks. Scene GPU comparison remains open. [Activation contract and fixture](activation.md) |
 | E3-10 | Passed | macOS arm64, A08 passed at 16 → 64 KiB and 64 → 16 KiB. All 16 focused checks passed in Debug and Release, 250 Release tests passed and the mid-day continuation matched all 181 remaining entries. [Checkpoint and portable fixture](checkpoint.md) |
-| E3-11 | Pending | Headless and desktop moving carriers on the E2 hillside |
+| E3-11 | Passed | Headless and Apple M3 Metal agreed at all 13 markers. The save/reload preserved riders and dispatch, the stopped captures matched, and teardown retired all owners. Direct3D 12 remains open for E3-16-Win. [Run guide](carriers.md) |
 | E3-12 | Pending | Arch and owned store trial harness and baseline dataset |
 | E3-13 | Pending | Automated verification and evidence collection |
 | E3-14-Mac | Pending | Storage trial on osx-arm64 |
@@ -487,3 +487,56 @@ Append a dated entry for each run below.
 - The two named pauses preserved 3/7 of a tick and a motion remainder of 331/1,000. Resuming on a different monotonic frequency produced one tick with 1/35 remaining. The next persistent ID, next legacy random value and next scheduler draw all agreed. The v1 hinge migrated to π/2 radians. Truncation, CRC corruption, duplicate IDs, bad links, bad directory offsets and newer required versions preserved the active session and input bytes. A temporary save with invalid domain state preserved the previous published bytes.
 - Retained receipts include `artifacts/e3-10/prerequisite-e3-09.trx`, `artifacts/e3-10/debug-focused.trx`, `artifacts/e3-10/release-focused.trx`, `artifacts/e3-10/release-all.trx` and `artifacts/e1-verify/bdd36ca3f9e742f59414bcf83b0468e0.json`. The verified digest manifest `artifacts/e3-10/SHA256SUMS` has SHA-256 `1f8eec1ce534cab1ae5ef807b1f03d506738becbba76741b2a35de0160362978`.
 - Open checks are native Windows x64 file replacement and checkpoint parity, both production-store A08 runs in E3-16, the editor-launched conformance leg, scene GPU comparison and the E1 and E2 native gaps. Full interrupted-save and backup recovery are deferred to E7. Next action is [E3-11 · Move carriers across the E2 hillside](prompts/11-carriers.md).
+
+### E3-11 · 2026-12-31
+
+- Started from clean revision `a913bb9ee0569ee82e05fa1f8b8a525a68ac9a66`. Verified E3-10 and the managed E2 prerequisites before editing. The clean locked restore and Release build passed, followed by 42 checkpoint, hillside, chair, cube and material tests with zero failures or skips. Reviewed the E1 and E2 handoffs and the ECS, scene and render contracts. Tested the uncommitted changes on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405, .NET 10.0.16 and Python 3.13.7.
+- Added the fixture, independent reference, presentation extraction and replay under `samples/Carriers/`. Linked those sources into `src/Alpine.Headless/Alpine.Headless.csproj` and `src/Alpine.Desktop/Alpine.Desktop.csproj`. Added `src/Alpine.Headless/CarriersCli.cs`, `src/Alpine.Desktop/CarrierHillside.cs`, `src/Alpine.Desktop/CarrierImageEvidence.cs`, `tests/Alpine.Tests/CarrierSampleTests.cs`, `tools/Alpine.Carriers/run.py` and [the run guide](carriers.md). Updated both `Program.cs` entry points, `src/Alpine.Desktop/DesktopWindowHost.cs` and `MaterialSession.cs` for pre-render simulation and close hooks, and `src/Alpine.Runtime/WorldSession.cs` for the outstanding view lease count. The samples share managed source. Project dependency edges and NuGet locks were unchanged.
+- Ran the following commands at the Git root. Locked restore used the offline package cache with remote NuGet audit disabled. VSTest and the foundation verifier used localhost access. The clean prerequisite pass used the same locked restore and Release build followed by the prerequisite filter.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  prerequisite='FullyQualifiedName~CheckpointTests|FullyQualifiedName~HillsideTests|FullyQualifiedName~ChairTests|FullyQualifiedName~CubeProjectionTests|FullyQualifiedName~DesktopCubeProbeTests|FullyQualifiedName~MaterialTests'
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$prerequisite" \
+    --logger 'trx;LogFileName=prerequisite.trx' --results-directory artifacts/e3-11 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  for configuration in Debug Release; do
+    receipt=$(printf '%s' "$configuration" | tr '[:upper:]' '[:lower:]')-carriers
+    dotnet test Alpine.slnx --configuration "$configuration" --no-build -m:1 -nr:false \
+      --filter 'FullyQualifiedName~CarrierSampleTests' --logger "trx;LogFileName=$receipt.trx" \
+      --results-directory artifacts/e3-11 -- RunConfiguration.TreatNoTestsAsError=true
+  done
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-11 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-11/gate-replay.json
+  cmp "$reference" artifacts/e3-11/gate-replay.json
+
+  python3 tools/Alpine.RigidCook/verify.py
+  python3 tools/Alpine.Carriers/run.py
+  python3 tools/Alpine.A03/run.py
+  python3 tools/Alpine.Hillside/run.py
+  python3 tools/Alpine.Hillside/run.py --stress
+  dotnet src/Alpine.Desktop/bin/Release/net10.0/Alpine.Desktop.dll --carriers
+  # The preview smoke sent SIGINT after three seconds.
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- The successful commands exited 0. Both builds reported zero warnings and errors. The two focused tests passed in Debug and Release. The full Release suite passed 252 of 252 with zero failures or skips. Gate replay matched the existing schema 1 reference bytes, SHA-256 `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. All eight automated E1 checks passed. Its three interactive desktop checks reported `manualOptInRequired`. All six rigid cook cases passed. The original A03 cube, sphere, six chair captures and wrong-anchor control agreed with their expectations. The two original small hillside runs matched all eight markers, and the 10,000-transform stress check again used 80 indexed draws.
+- The [carrier comparison](../../artifacts/e3-11/verification/osx-arm64/353a7361a466400aae51e17e8e6f132b/comparison.json) used fixture v1, seed 41011 and four ticks per second. Uninterrupted Headless used 29 one-tick advances with 250 ms partitions. Reloaded Headless and Desktop used 27 advances with 125, 625, 375 and 750 ms partitions, capped at marker boundaries, with up to three ticks per advance. They changed from a 16 KiB, one-worker session with slots `[0, 1, 2]` to a 64 KiB, two-worker session with slots `[2, 1, 0]`. All 13 markers agreed on ticks, assignments, dispatches, command outcomes and ledger totals. There was no divergence. The tick-11 save reopened with rider 101 still aboard and dispatched rider 102 at tick 13. At tick 29 there were four departures, four boardings, one alighting, three occupied grips, zero waiting riders, 56 rider credits and 28 station credits.
+- Desktop used SDL's actual `metal` driver on Apple M3, E2 hillside seed `0xA17E10`, shader cook key `270d8759ade970c0e2fbd07a4045a1087330333512c1508e11cf7af9afd6f277` and E2-08 rigid chair v1 SHA-256 `86bcb27308471654cf5cd1463865d93227743fd296843e60ada54bfaa2ae5d9c`. Captured every [named tick](carriers.md#fixed-captures) at 960 × 544. Body and carrier origin errors were 0 m, and maximum Grip translation error was `6.7434956e-7` m against `1e-5` m. The 21 Grip image witnesses reached a maximum 0.6013 px against 0.85 px. The 39 chair fabric swatches differed by at most one code against a four-code tolerance. Each capture used four indexed draws, three instanced draws, three pipeline binds, 3,302–3,306 triangles and 128–192 streamed bytes. The midpoint, stop-start and stop-hold PNGs had identical bytes, and resuming changed the image. An initial native diagnostic exited 1 because the emissive glyph retained a green specular contribution. Setting the glyph material's metallic factor to one with black base color corrected the readback. The final collector exited 0.
+- The 750 ms pause held tick 6. The forced window-thread stall measured 122.0374 ms. A reader held tick 17, and three publications were skipped while departure 3 still committed at tick 21. Tick 22 resumed publication. The 800 × 450 resize completed at a 1,600 × 900 drawable before the high-camera capture, with four resize-related events. The view lease count fell from one at session teardown to zero after release, and the reload also retired its held view. One fenced readback and 20 texture references were outstanding at shutdown. All 398 tracked graphics acquisitions retired, with zero outstanding. The separate preview smoke presented 162 frames and closed with zero graphics owners.
+- The comparison receipt includes per-marker image and checkpoint digests, and the native folder holds `summary.json`, `mid-ride.alpine` and the 13 PNGs. The [verified digest manifest](../../artifacts/e3-11/SHA256SUMS) covers the test receipts, gate replay, preview, comparison, captures, checkpoints and fresh E1/E2 summaries. Its SHA-256 is `5360479cf0ea6b6e4011b28303c825a1763c1e946bf5581554c16bdbf31c0e55`.
+- Open checks are E3-16's production-store macOS run, native Windows x64 Direct3D 12 carrier comparison and the independent E1/E2 platform gaps already in their handoffs. Next action is [E3-12 · Compare the owned store with Arch](prompts/12-trial.md).

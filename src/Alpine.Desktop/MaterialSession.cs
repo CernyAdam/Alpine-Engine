@@ -36,7 +36,8 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
     public virtual bool CaptureSequenceSubmitted => false;
     public virtual UploadRecovery? Recovery => null;
     public bool TimedOut { get; private set; }
-    public long SimulationTick { get; set; }
+    protected long SimulationTick { get; private set; }
+    public virtual void AdvanceSimulation(long tick) => SimulationTick = tick;
     public virtual string SummaryEvent => "materialSummary";
 
     protected abstract void InitializeScene();
@@ -222,7 +223,7 @@ internal abstract class MaterialSession(IDesktopMaterialPlatform platform, strin
         }
     }
 
-    public void BeginClose()
+    public virtual void BeginClose()
     {
         PendingAtClose = UploadPending;
         PublishedAtClose = sources.Count(source => source.Slot.ActiveRevision.HasValue);

@@ -13,6 +13,7 @@ const string Usage = "Usage: Alpine.Desktop [[--input-diagnostics] [--smoke-ms <
     "(--chair | --chair-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] [--exercise wrong-anchor] | " +
     "(--hillside | --hillside-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] " +
     "[--exercise <close-during-upload|recover-during-upload|fail-recreation> (probe only)] | " +
+    "(--carriers | --carriers-probe) [--shader-dir <target-directory>] [--chair-bundle <file>] | " +
     "--hillside-stress [--shader-dir <target-directory>] | --diagnostics [--simulate-sdl-load-failure] | --gpu-probe | --help]";
 
 if (args is ["--help"])
@@ -37,6 +38,8 @@ var cubeProbe = args is ["--cube-probe", ..];
 var cube = cubeProbe || args is ["--cube", ..];
 var chairProbe = args is ["--chair-probe", ..];
 var chair = chairProbe || args is ["--chair", ..];
+var carrierProbe = args is ["--carriers-probe", ..];
+var carriers = carrierProbe || args is ["--carriers", ..];
 var material = args is ["--material-probe", ..];
 HillsideMode? hillside = args.FirstOrDefault() switch
 {
@@ -49,7 +52,7 @@ string? shaderDirectory = null;
 string? bundle = null;
 var wrongAnchor = false;
 var recovery = RecoveryExercise.None;
-if (chair || hillside.HasValue)
+if (chair || carriers || hillside.HasValue)
 {
     for (var i = 1; i < args.Length; i += 2)
     {
@@ -109,7 +112,7 @@ int? smokeMilliseconds = null;
 int? frameLimit = null;
 var render = resizeProbe;
 var cycles = 1;
-if (!gpuProbe && !resizeProbe && !triangle && !cube && !material && !chair && !hillside.HasValue && args.Length != 0)
+if (!gpuProbe && !resizeProbe && !triangle && !cube && !material && !chair && !carriers && !hillside.HasValue && args.Length != 0)
 {
     if (args is ["--render"])
     {
@@ -146,7 +149,7 @@ try
     var platform = new SdlDesktopWindow();
     var windowHost = new DesktopWindowHost(platform, Console.Error, TimeProvider.System,
         sleepClock, sleepClock.ReadSleepBias);
-    if (gpuProbe || render || triangle || cube || material || chair || hillside.HasValue)
+    if (gpuProbe || render || triangle || cube || material || chair || carriers || hillside.HasValue)
     {
         var target = RuntimeInformation.RuntimeIdentifier;
         if (DesktopGpuProbe.RequestForTarget(target) is not { } request)
@@ -155,7 +158,7 @@ try
             {
                 severity = "error",
                 subsystem = "graphics",
-                @event = recovery != RecoveryExercise.None ? "uploadRecoverySummary" : hillside == HillsideMode.Stress ? "hillsideStressSummary" : hillside.HasValue ? "hillsideSummary" : chair ? "chairSummary" : material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
+                @event = recovery != RecoveryExercise.None ? "uploadRecoverySummary" : hillside == HillsideMode.Stress ? "hillsideStressSummary" : hillside.HasValue ? "hillsideSummary" : carriers ? "carrierSummary" : chair ? "chairSummary" : material ? "materialSummary" : cube ? "cubeSummary" : triangle ? "triangleSummary" : render ? "renderSummary" : "gpuProbe",
                 target,
                 error = "unsupportedTarget",
                 remediation = "Run on Apple Silicon macOS with the arm64 SDK or Windows x64 with the x64 SDK."
@@ -165,6 +168,15 @@ try
 
         var device = new DesktopGpuProbe(platform, target, request);
         shaderDirectory ??= DesktopPaths.Shaders(target);
+        if (carriers)
+        {
+            var probe = new CarrierHillside(platform, shaderDirectory, bundle ?? DesktopPaths.ChairBundle, carrierProbe,
+                DesktopPaths.Evidence("e3-11"));
+            var renderer = new DesktopClearRenderer(platform, TimeProvider.System,
+                carrierProbe ? MaterialSession.FrameLimit : null, material: probe);
+            return windowHost.RunRender(device, renderer, cancellation.Token,
+                afterRender: carrierProbe ? () => probe.ObserveResize(renderer) : null).ExitCode;
+        }
         if (hillside is { } mode)
         {
             var probe = new HillsideProbe(platform, shaderDirectory, bundle ?? DesktopPaths.ChairBundle, mode,

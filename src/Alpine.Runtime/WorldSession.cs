@@ -84,6 +84,12 @@ public sealed partial class WorldSession : IDisposable
         get { lock (ingress) return views.Skipped; }
     }
 
+    /// <summary>Counts acquired completed-view leases, including leases retained after disposal.</summary>
+    public int OutstandingViewLeases
+    {
+        get { lock (ingress) return views.LeaseCount; }
+    }
+
     /// <summary>Registers a system instance for this world before startup.</summary>
     public void RegisterSystem(WorldSystem system)
     {

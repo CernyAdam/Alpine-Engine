@@ -583,7 +583,7 @@ internal sealed class DesktopWindowHost(
                 if (renderer is not null)
                 {
                     if (renderer.Material is { } materialSession)
-                        materialSession.SimulationTick = host.CompletedTicks;
+                        materialSession.AdvanceSimulation(host.CompletedTicks);
                     renderer.Render(transform.Surface, suspended, readSurface, refreshFormat!, cancellation, finishFailed);
                     afterRender?.Invoke();
                     if (renderer.Material?.Recovery?.LossRequested == true)
