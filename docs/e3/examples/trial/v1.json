@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "seed": 41012,
+  "dayParties": 582,
+  "dayPeople": 1431,
+  "firstWinner": 20,
+  "dayDigest": "708c5c6d87c078de606f33cb06a8b3696caf22bcb4825df5a2579a036360d748",
+  "conformanceDigest": "2fd0f55a72c76218b1828a82be07a12c1796e1532d3c4e42b951638a8fb841dd",
+  "checkpointDigest": "29d96fcdd51cf90694a518932158bbd830660c3a3cbe961d53a264b5a9685bca",
+  "knownMicroCases": {
+    "churn": {
+      "visits": 3,
+      "stateDigest": "28cf371e9c6c5854c3578a3c9bd33014206da3e9cb3bd540a7170dd863b7a4c4"
+    },
+    "movement": {
+      "visits": 4,
+      "stateDigest": "b377202d2fb5567b4403c12d632654e521295f5e491d8a68964e63eefd14732c"
+    },
+    "sparse": {
+      "visits": 0,
+      "metric": 0,
+      "stateDigest": "28cf371e9c6c5854c3578a3c9bd33014206da3e9cb3bd540a7170dd863b7a4c4"
+    },
+    "sets": {
+      "visits": 1,
+      "stateDigest": "2e107b35111bb4f67b87e2ff5eaa272db25084c08562fb5e6b5d5727127cc1ef"
+    },
+    "queue": {
+      "visits": 4,
+      "metric": 8,
+      "stateDigest": "28cf371e9c6c5854c3578a3c9bd33014206da3e9cb3bd540a7170dd863b7a4c4",
+      "queueDigest": "fb910c472805745eefb324ede18de8dc80a8b7098bc7dc24820362f709ba365b"
+    },
+    "save": {
+      "visits": 4,
+      "metric": 321,
+      "stateDigest": "28cf371e9c6c5854c3578a3c9bd33014206da3e9cb3bd540a7170dd863b7a4c4"
+    }
+  }
+}

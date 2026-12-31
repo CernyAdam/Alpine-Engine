@@ -33,7 +33,8 @@ public sealed partial class World
                 key.Optional.Intersect(key.Excluded).Any())
                 throw new ArgumentException("Required, optional and excluded component sets must be disjoint.");
 
-            query = new(this, key.Required, key.Optional, key.Excluded);
+            query = new(this, key.Required, key.Optional, key.Excluded,
+                trialStorage?.CreateQuery(key.Required, key.Excluded));
             queries.Add(key, query);
             return query;
         }
@@ -53,7 +54,7 @@ public sealed partial class World
             if (writing || (writable && readers != 0))
                 throw new InvalidOperationException("The requested access conflicts with an active query borrow.");
 
-            if (query.Refresh(archetypes.Values))
+            if (trialStorage is null && query.Refresh(archetypes.Values))
                 queryRefreshes++;
 
             var borrow = new QueryBorrow(this, query, writable, barrierCount);

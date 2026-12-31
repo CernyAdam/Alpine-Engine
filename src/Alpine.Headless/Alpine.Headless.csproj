@@ -9,5 +9,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Alpine.Tests" />
+    <InternalsVisibleTo Include="Alpine.EcsTrial" />
   </ItemGroup>
 </Project>

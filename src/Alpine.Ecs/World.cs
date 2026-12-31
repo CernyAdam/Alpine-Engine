@@ -26,7 +26,8 @@ public sealed partial class World : IDisposable
     private readonly Dictionary<Type, object> resources = [];
     private readonly Dictionary<Type, Queue<object>> events = [];
     private readonly ChunkAllocator allocator = new();
-    private readonly Archetype emptyArchetype;
+    private readonly Archetype? emptyArchetype;
+    private readonly ITrialStorage? trialStorage;
     private readonly Random random;
     private long randomDrawCount;
     private long persistentIdCursor;
@@ -42,7 +43,7 @@ public sealed partial class World : IDisposable
     public World(int seed, int chunkBudget) : this(seed, chunkBudget, initialGeneration: 1) { }
 
     // The test fixture can reach the last two lifetimes without billions of cycles.
-    internal World(int seed, int chunkBudget, uint initialGeneration)
+    internal World(int seed, int chunkBudget, uint initialGeneration, ITrialStorage? trialStorage = null)
     {
         if (chunkBudget is not (16 * 1024 or 32 * 1024 or 64 * 1024))
             throw new ArgumentOutOfRangeException(nameof(chunkBudget), "Use a 16, 32 or 64 KiB chunk budget.");
@@ -54,7 +55,9 @@ public sealed partial class World : IDisposable
         random = new(seed);
         Components = new(EntityGate);
         Writer = new(this);
-        emptyArchetype = GetArchetype([]) ?? throw CannotFitRow();
+        this.trialStorage = trialStorage;
+        if (trialStorage is null)
+            emptyArchetype = GetArchetype([]) ?? throw CannotFitRow();
     }
 
     public WorldId Id { get; } = new(Guid.NewGuid());
@@ -92,8 +95,12 @@ public sealed partial class World : IDisposable
             if (writing)
                 throw new InvalidOperationException("Read hot component data through the active exclusive borrow.");
 
+            var schema = Components.Get<T>();
+            if (trialStorage is not null)
+                return trialStorage.TryGet(entity.Local.Index, out value);
+
             var archetype = location.Archetype!;
-            var column = archetype.FindColumn(Components.Get<T>());
+            var column = archetype.FindColumn(schema);
             if (column < 0)
             {
                 value = default;
@@ -147,6 +154,13 @@ public sealed partial class World : IDisposable
         }
     }
 
+    internal ITrialStorage? TrialStorage => trialStorage;
+
+    internal (string Signature, int Rows, int Chunks, int Live)[] OwnedLayouts() =>
+        [.. archetypes.Values.Select(archetype =>
+            (string.Join("+", archetype.Signature.Select(schema => schema.ValueType.Name).Order(StringComparer.Ordinal)),
+                archetype.ChunkCapacity, archetype.ChunkCount, archetype.Count))];
+
     internal EntityReference CreateEntity(PersistentEntityId id)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -164,7 +178,8 @@ public sealed partial class World : IDisposable
 
         references.EnsureCapacity(checked(references.Count + 1));
         var generation = reuse ? locations[index].Generation : initialGeneration;
-        var (chunk, row) = emptyArchetype.Add(index);
+        trialStorage?.Create(index);
+        var (chunk, row) = emptyArchetype?.Add(index) ?? (0, 0);
         var location = new Location(generation, emptyArchetype, chunk, row, id);
         if (reuse)
         {
@@ -192,6 +207,13 @@ public sealed partial class World : IDisposable
     private bool TryWriteComponent<T>(EntityReference entity, Location location, ComponentSchema schema, T value)
         where T : unmanaged
     {
+        if (trialStorage is not null)
+        {
+            if (trialStorage.Set(entity.Local.Index, value))
+                componentAdds++;
+            return true;
+        }
+
         var column = location.Archetype!.FindColumn(schema);
         if (column < 0)
         {
@@ -216,6 +238,14 @@ public sealed partial class World : IDisposable
 
     private bool RemoveComponent(EntityReference entity, Location location, ComponentSchema schema)
     {
+        if (trialStorage is not null)
+        {
+            if (!trialStorage.Remove(entity.Local.Index, schema.ValueType))
+                return false;
+            componentRemoves++;
+            return true;
+        }
+
         if (location.Archetype!.FindColumn(schema) < 0)
             return false;
 
@@ -233,7 +263,10 @@ public sealed partial class World : IDisposable
         if (!retire)
             reusableSlots.EnsureCapacity(checked(reusableSlots.Count + 1));
 
-        RemoveRow(location);
+        if (trialStorage is null)
+            RemoveRow(location);
+        else
+            trialStorage.Destroy(index);
         references.Remove(location.PersistentId);
         ReleaseColdData(index);
 
@@ -334,6 +367,7 @@ public sealed partial class World : IDisposable
             disposed = true;
             ClosePendingBuffers(cancel: true);
             Components.Close();
+            trialStorage?.Dispose();
             foreach (var archetype in archetypes.Values)
                 archetype.ReleaseChunks();
 
@@ -365,7 +399,7 @@ public sealed partial class World : IDisposable
         if (entity.World == Id && (uint)entity.Local.Index < (uint)locations.Count)
         {
             location = locations[entity.Local.Index];
-            if (location.Archetype is not null && location.Generation == entity.Local.Generation)
+            if (location.PersistentId.IsValid && location.Generation == entity.Local.Generation)
                 return true;
         }
 

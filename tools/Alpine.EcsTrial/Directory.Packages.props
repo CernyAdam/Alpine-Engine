@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="../../Directory.Packages.props" />
+  <ItemGroup>
+    <PackageVersion Include="Arch" Version="[2.1.0]" />
+  </ItemGroup>
+</Project>

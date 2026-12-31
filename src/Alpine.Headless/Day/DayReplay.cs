@@ -8,10 +8,12 @@ namespace Alpine.Headless;
 
 internal static class DayReplay
 {
-    internal static DayReport Run(DayInput input, int workers, bool reverse, int[] frames, TextWriter errors)
+    internal static DayReport Run(DayInput input, int workers, bool reverse, int[] frames, TextWriter errors,
+        Func<int, int, World>? createWorld = null, Action<World, WorldSession>? configure = null,
+        Action<WorldSession, DayFixture>? boundaryReached = null)
     {
         var timer = Stopwatch.StartNew();
-        using var world = new World(input.WorldSeed, input.ChunkBytes);
+        using var world = createWorld?.Invoke(input.WorldSeed, input.ChunkBytes) ?? new World(input.WorldSeed, input.ChunkBytes);
         var fixture = new DayFixture(input, world, reverse);
         using var probe = new DecisionProbe(workers, input.Scenario == "conformance" ? 10 : 1, reverse);
         var time = new ReplayTime();
@@ -25,6 +27,7 @@ internal static class DayReplay
                 CommandCapacity = input.Commands.Length
             }, time);
         fixture.Register(session, probe, reverse);
+        configure?.Invoke(world, session);
         Require(session.Start(), "Day session could not start.");
 
         var ingress = input.Commands.ToLookup(command => command.SubmitAfter);
@@ -76,6 +79,7 @@ internal static class DayReplay
                 if (!added)
                     duplicates++;
             }
+            boundaryReached?.Invoke(session, fixture);
         }
 
         foreach (var command in accepted.Values.OrderBy(command => (command.Tick, command.Source, command.Sequence)))

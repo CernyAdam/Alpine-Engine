@@ -15,7 +15,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-09 | Passed | macOS arm64, 60 focused checks in Debug and Release, 234 Release tests and all eight automated E1 checks passed. The fixture retired 25 presentation revisions with zero outstanding ownership and preserved 26 independent simulation ticks. Scene GPU comparison remains open. [Activation contract and fixture](activation.md) |
 | E3-10 | Passed | macOS arm64, A08 passed at 16 → 64 KiB and 64 → 16 KiB. All 16 focused checks passed in Debug and Release, 250 Release tests passed and the mid-day continuation matched all 181 remaining entries. [Checkpoint and portable fixture](checkpoint.md) |
 | E3-11 | Passed | Headless and Apple M3 Metal agreed at all 13 markers. The save/reload preserved riders and dispatch, the stopped captures matched, and teardown retired all owners. Direct3D 12 remains open for E3-16-Win. [Run guide](carriers.md) |
-| E3-12 | Pending | Arch and owned store trial harness and baseline dataset |
+| E3-12 | Passed | Arch 2.1.0 and three owned layouts matched in 36 macOS arm64 smoke samples. All four passed A06–A08 and rejected the three invalid-result controls. The 252-test Release baseline passed. Native decision runs remain for E3-14. [Trial and dataset](TRIAL.md) |
 | E3-13 | Pending | Automated verification and evidence collection |
 | E3-14-Mac | Pending | Storage trial on osx-arm64 |
 | E3-14-Win | Pending | Storage trial on win-x64 |
@@ -540,3 +540,60 @@ Append a dated entry for each run below.
 - The 750 ms pause held tick 6. The forced window-thread stall measured 122.0374 ms. A reader held tick 17, and three publications were skipped while departure 3 still committed at tick 21. Tick 22 resumed publication. The 800 × 450 resize completed at a 1,600 × 900 drawable before the high-camera capture, with four resize-related events. The view lease count fell from one at session teardown to zero after release, and the reload also retired its held view. One fenced readback and 20 texture references were outstanding at shutdown. All 398 tracked graphics acquisitions retired, with zero outstanding. The separate preview smoke presented 162 frames and closed with zero graphics owners.
 - The comparison receipt includes per-marker image and checkpoint digests, and the native folder holds `summary.json`, `mid-ride.alpine` and the 13 PNGs. The [verified digest manifest](../../artifacts/e3-11/SHA256SUMS) covers the test receipts, gate replay, preview, comparison, captures, checkpoints and fresh E1/E2 summaries. Its SHA-256 is `5360479cf0ea6b6e4011b28303c825a1763c1e946bf5581554c16bdbf31c0e55`.
 - Open checks are E3-16's production-store macOS run, native Windows x64 Direct3D 12 carrier comparison and the independent E1/E2 platform gaps already in their handoffs. Next action is [E3-12 · Compare the owned store with Arch](prompts/12-trial.md).
+### E3-12 · 2026-12-31
+
+- Started from clean revision `74358aaebf88bf58d35dedf65f9b5a6802bbe40b`. Tested the uncommitted changes on macOS 27.3.1 (26C91), Apple M3 with 16 GiB, native arm64 and SDK 10.0.405 with .NET 10.0.16. The clean prerequisite pass exercised 133 focused tests covering E3-01 through E3-10 and the E3-11 managed carrier fixture. All 36 entries in the E3-11 artifact digest manifest matched. The earlier Metal comparison covered 13 markers with zero outstanding owners. Native Direct3D 12 carrier evidence remains open for E3-16-Win.
+- Added the isolated `tools/Alpine.EcsTrial/` project with `ArchStorage.cs`, `TrialData.cs`, `StorageWorkloads.cs`, `DayWorkload.cs`, `Program.cs`, `run.py`, trial-local central package versions and the two locked dependency graphs. Added `docs/e3/TRIAL.md` and `docs/e3/examples/trial/v1.json`. The latter pins the E3-07 canonical outcomes, the E3-10 checkpoint digest, and independent expected counts and canonical digests for a four-row micro fixture.
+- Added `ITrialStorage.cs` and wired the friend-only storage seam through `World.cs`, `World.Queries.cs`, `WorldQuery.cs` and `World.Checkpoint.cs` in ECS. The trial reuses the E3-07 scheduler through internal hooks in `Alpine.Headless/Day/DayReplay.cs` and the E3-10 restore factory in `Alpine.Runtime/Checkpoint/CheckpointEntities.cs` and `WorldSession.Checkpoint.cs`. The three project files grant internal access to the trial. All seven production Release dependency manifests remained free of Arch packages. Arch 2.1.0 restored as a real net8.0 package on net10.0. Its license and resolved transitive licenses are recorded in the trial guide.
+- Ran the following commands from the Git root. The prerequisite build used the same locked restore and serial Release build before edits. VSTest and the E1 verifier had localhost access. The restore that resolved Arch used NuGet. The locked rechecks used local caches and disabled the remote audit.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  focus='FullyQualifiedName~Ecs|FullyQualifiedName~WorldSessionTests|FullyQualifiedName~FixedStepClockTests|FullyQualifiedName~WorldSchedulerTests|FullyQualifiedName~RouteGraphTests|FullyQualifiedName~HeadlessDayTests|FullyQualifiedName~SceneDocumentTests|FullyQualifiedName~SceneActivationTests|FullyQualifiedName~CheckpointTests|FullyQualifiedName~DependencyTests|FullyQualifiedName~CarrierSampleTests'
+  dotnet test Alpine.slnx -c Release --no-build -m:1 -nr:false --filter "$focus" \
+    --logger 'trx;LogFileName=prereq.trx' --results-directory artifacts/e3-12 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+  shasum -c artifacts/e3-11/SHA256SUMS
+
+  trial=tools/Alpine.EcsTrial
+  cache="$PWD/artifacts/e3-12/packages"
+  NUGET_PACKAGES="$cache" dotnet restore "$trial" --force-evaluate -m:1 -nr:false
+  NUGET_PACKAGES="$cache" dotnet restore "$trial" --locked-mode --source "$cache" -p:NuGetAudit=false -m:1 -nr:false
+  NUGET_PACKAGES="$cache" dotnet build "$trial" -c Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  python3 "$trial/run.py" --matrix smoke --output artifacts/e3-12/osx-arm64/smoke-v1
+
+  NUGET_PACKAGES="$cache" dotnet restore "$trial" -p:TrialArch=false --locked-mode --source "$cache" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  NUGET_PACKAGES="$cache" dotnet build "$trial" -c Release --no-restore -p:TrialArch=false \
+    -m:1 -nr:false -p:UseSharedCompilation=false --output artifacts/e3-12/owned-bin
+  owned=artifacts/e3-12/owned-bin/Alpine.EcsTrial.dll
+  dataset=docs/e3/examples/trial/v1.json
+  dotnet "$owned" --candidates
+  dotnet "$owned" "$dataset" owned16 verify 4 1 2 none check
+  dotnet "$owned" "$dataset" owned64 movement 4 1 1 none check
+  # Restore and rebuild the default Arch-enabled trial after the fallback checks.
+
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=baseline.trx' \
+    --results-directory artifacts/e3-12 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-12/gate-replay.json
+  cmp "$reference" artifacts/e3-12/gate-replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  shasum -c artifacts/e3-12/SHA256SUMS
+  ```
+
+- The successful commands exited 0. Release builds had zero warnings and errors. The full baseline passed 252 tests with zero failures or skips. The E1 verifier passed all eight automated checks, including independent Core package consumption and three fresh-process replays. The three interactive E1 modes reported `manualOptInRequired`. Gate replay matched the existing schema 1 reference bytes with seed 41, 12 ticks, two committed events and one duplicate. Its SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`.
+- The first trial preflight exited 1 when the midpoint save validation lacked the Day system bindings. Registering the existing systems for validation fixed that failure. All four configurations then passed 28 untimed correctness cases and all 12 control runs exited 4 with the expected diagnostics. Each candidate reused a stale slot and restored the four-party tick-11 checkpoint to tick 20. The full fixture restored at tick 144 with 468 pending commands, resumed with three workers and reversed allocation and staging, and matched the completed journal and remaining state. The canonical midpoint section SHA-256 was `2299436a9baf9b1f2ea50dedb72802ddb6477b04e3e44af40398e60b302eb2ce` for every candidate. The separate owned-only locked build also passed the portable verification and four-row movement checks.
+- The smoke runner admitted 36 isolated samples. It covered all seven workloads at 1,000 entities, the day at 40,000 and save extraction at 200,000. Buffer and query workloads used seed 41012 and one worker. Day runs used the original world seed 41007, arrival seed 7007, 288 ticks and three decision workers. The owned configurations used 16, 32 and 64 KiB budgets. Arch used its default policy with the actual capacities recorded in the trial. The day cases had 582 parties, 1,431 people, 653 boarded, 252 dispatches, 36 blocked dispatches, 360 committed events and 6,813 credits. There was no divergence in accepted samples. The 200,000-entity extraction retained identical 12,531,274-byte entity sections.
+- The [smoke record](TRIAL.md#e3-12-smoke-record) contains chunk capacities, elapsed times, working sets and the cases omitted from smoke. Per-process raw data, validated inputs and canonical results are in `artifacts/e3-12/osx-arm64/smoke-v1/`. The digest manifest `artifacts/e3-12/SHA256SUMS` covers 109 files, including the prereq and baseline TRX, gate replay, E1 summary, fallback checks, controls and sample receipts. Its SHA-256 is `35a945d76776bfd127ee2c13439cdfb57e1ede408d24e04460445f231452a1c3`.
+- Next action is [E3-13 · Automate replay, reload and benchmark checks](prompts/13-verification.md). Both native five-repeat matrices remain pending for E3-14, and E3-15 owns the storage decision. The independent E1 and E2 native platform gaps remain in their handoffs.

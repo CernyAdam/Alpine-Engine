@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TrialArch Condition="'$(TrialArch)' == ''">true</TrialArch>
+    <DefineConstants Condition="'$(TrialArch)' == 'true'">$(DefineConstants);TRIAL_ARCH</DefineConstants>
+    <NuGetLockFilePath Condition="'$(TrialArch)' != 'true'">packages.owned.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Alpine.Headless/Alpine.Headless.csproj" />
+    <PackageReference Include="Arch" Condition="'$(TrialArch)' == 'true'" />
+    <Compile Remove="ArchStorage.cs" Condition="'$(TrialArch)' != 'true'" />
+  </ItemGroup>
+</Project>

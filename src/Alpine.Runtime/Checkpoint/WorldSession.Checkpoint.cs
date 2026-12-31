@@ -38,9 +38,15 @@ public sealed partial class WorldSession
 
     /// <summary>Loads a checkpoint into a new running session on the caller's owner thread.</summary>
     public static WorldSession LoadCheckpoint(string path, WorldCheckpointFormat format, RuntimeDiagnostics diagnostics,
-        int chunkBudget, int maxWorkers = 1, TimeProvider? timeSource = null, bool reverseAllocation = false)
+        int chunkBudget, int maxWorkers = 1, TimeProvider? timeSource = null, bool reverseAllocation = false) =>
+        LoadCheckpoint(path, format, diagnostics, chunkBudget, maxWorkers, timeSource, reverseAllocation, null);
+
+    internal static WorldSession LoadCheckpoint(string path, WorldCheckpointFormat format, RuntimeDiagnostics diagnostics,
+        int chunkBudget, int maxWorkers, TimeProvider? timeSource, bool reverseAllocation,
+        Func<int, int, World>? createWorld)
     {
-        var staged = StageCheckpoint(path, format, diagnostics, chunkBudget, maxWorkers, timeSource, reverseAllocation);
+        var staged = StageCheckpoint(path, format, diagnostics, chunkBudget, maxWorkers, timeSource, reverseAllocation,
+            createWorld);
         try
         {
             if (!staged.Start())
@@ -69,7 +75,8 @@ public sealed partial class WorldSession
     }
 
     private static WorldSession StageCheckpoint(string path, WorldCheckpointFormat format, RuntimeDiagnostics diagnostics,
-        int chunkBudget, int maxWorkers, TimeProvider? timeSource, bool reverseAllocation)
+        int chunkBudget, int maxWorkers, TimeProvider? timeSource, bool reverseAllocation,
+        Func<int, int, World>? createWorld = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(format);
@@ -86,7 +93,7 @@ public sealed partial class WorldSession
             format.ValidateManifest(chunks[CheckpointEnvelope.Section.Manifest].Data);
             var (state, journal) = CheckpointSessionState.Read(chunks[CheckpointEnvelope.Section.Session].Data, maxWorkers);
             stagedWorld = CheckpointEntities.Restore(chunks[CheckpointEnvelope.Section.Entities].Data, format,
-                chunkBudget, reverseAllocation);
+                chunkBudget, reverseAllocation, createWorld);
             var domain = chunks[CheckpointEnvelope.Section.Domain];
             var binding = Decode(domain.Data, reader =>
                 format.ReadDomain(reader, domain.Version, stagedWorld, state.CompletedTick));

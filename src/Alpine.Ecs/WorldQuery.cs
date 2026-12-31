@@ -11,14 +11,17 @@ public sealed class WorldQuery
     private readonly Dictionary<Type, ComponentSchema> columns;
     private int catalogSize = -1;
 
-    internal WorldQuery(World world, ComponentSchema[] required, ComponentSchema[] optional, ComponentSchema[] excluded)
+    internal WorldQuery(World world, ComponentSchema[] required, ComponentSchema[] optional, ComponentSchema[] excluded,
+        Func<IEnumerable<ITrialChunk>>? trialQuery)
     {
         this.world = world;
         this.required = required;
         this.excluded = excluded;
+        TrialQuery = trialQuery;
         columns = required.Concat(optional).ToDictionary(schema => schema.ValueType);
     }
 
+    internal Func<IEnumerable<ITrialChunk>>? TrialQuery { get; }
     internal Archetype[] Matches { get; private set; } = [];
 
     /// <summary>Acquires stable read access. Dispose the borrow on its acquiring thread.</summary>
@@ -64,6 +67,16 @@ public sealed class QueryBorrow : IDisposable, IEnumerable<QueryChunk>
     public IEnumerator<QueryChunk> GetEnumerator()
     {
         RequireActive();
+        if (query.TrialQuery is { } trialQuery)
+        {
+            foreach (var chunk in trialQuery())
+            {
+                yield return new(this, chunk);
+                RequireActive();
+            }
+            yield break;
+        }
+
         foreach (var archetype in query.Matches)
         {
             for (var index = 0; index < archetype.ChunkCount; index++)
@@ -116,8 +129,9 @@ public sealed class QueryBorrow : IDisposable, IEnumerable<QueryChunk>
 public readonly struct QueryChunk
 {
     private readonly QueryBorrow borrow;
-    private readonly Archetype archetype;
-    private readonly Chunk chunk;
+    private readonly Archetype? archetype;
+    private readonly Chunk? chunk;
+    private readonly ITrialChunk? trialChunk;
 
     internal QueryChunk(QueryBorrow borrow, Archetype archetype, Chunk chunk)
     {
@@ -126,33 +140,47 @@ public readonly struct QueryChunk
         this.chunk = chunk;
     }
 
+    internal QueryChunk(QueryBorrow borrow, ITrialChunk chunk)
+    {
+        this.borrow = borrow;
+        trialChunk = chunk;
+    }
+
     public int Count
     {
         get
         {
             borrow.RequireActive();
-            return chunk.Count;
+            return trialChunk?.Count ?? chunk!.Count;
         }
     }
 
     public EntityReference GetEntity(int row)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)row, (uint)Count, nameof(row));
-        return borrow.EntityAt(chunk.Read<int>(ChunkLayout.EntityColumn, row));
+        return borrow.EntityAt(trialChunk?.SlotAt(row) ?? chunk!.Read<int>(ChunkLayout.EntityColumn, row));
     }
 
     /// <summary>Returns false when this chunk lacks the declared optional component.</summary>
     public bool TryGetColumn<T>(out QueryColumn<T> values) where T : unmanaged
     {
         borrow.RequireActive();
-        var column = archetype.FindColumn(borrow.ColumnType<T>());
+        var schema = borrow.ColumnType<T>();
+        if (trialChunk is not null)
+        {
+            var present = trialChunk.Has<T>();
+            values = present ? new(borrow, trialChunk) : default;
+            return present;
+        }
+
+        var column = archetype!.FindColumn(schema);
         if (column < 0)
         {
             values = default;
             return false;
         }
 
-        values = new(borrow, chunk, column);
+        values = new(borrow, chunk!, column);
         return true;
     }
 }
@@ -162,6 +190,7 @@ public readonly struct QueryColumn<T> where T : unmanaged
 {
     private readonly QueryBorrow? borrow;
     private readonly Chunk? chunk;
+    private readonly ITrialChunk? trialChunk;
     private readonly int column;
 
     internal QueryColumn(QueryBorrow borrow, Chunk chunk, int column)
@@ -171,12 +200,18 @@ public readonly struct QueryColumn<T> where T : unmanaged
         this.column = column;
     }
 
+    internal QueryColumn(QueryBorrow borrow, ITrialChunk chunk)
+    {
+        this.borrow = borrow;
+        trialChunk = chunk;
+    }
+
     public int Count
     {
         get
         {
             RequirePresent().RequireActive();
-            return chunk!.Count;
+            return trialChunk?.Count ?? chunk!.Count;
         }
     }
 
@@ -185,13 +220,16 @@ public readonly struct QueryColumn<T> where T : unmanaged
         get
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)row, (uint)Count, nameof(row));
-            return chunk!.Read<T>(column, row);
+            return trialChunk is null ? chunk!.Read<T>(column, row) : trialChunk.Read<T>(row);
         }
         set
         {
             RequirePresent().RequireWrite();
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)row, (uint)chunk!.Count, nameof(row));
-            chunk.Write(column, row, value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)row, (uint)(trialChunk?.Count ?? chunk!.Count), nameof(row));
+            if (trialChunk is null)
+                chunk!.Write(column, row, value);
+            else
+                trialChunk.Write(row, value);
         }
     }
 

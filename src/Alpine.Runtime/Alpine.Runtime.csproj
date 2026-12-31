@@ -7,5 +7,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Alpine.Headless" />
     <InternalsVisibleTo Include="Alpine.Tests" />
+    <InternalsVisibleTo Include="Alpine.EcsTrial" />
   </ItemGroup>
 </Project>

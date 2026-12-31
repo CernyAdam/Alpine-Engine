@@ -53,7 +53,8 @@ public sealed partial class World
             foreach (var (id, entity) in references.OrderBy(pair => pair.Key.Value))
             {
                 var location = RequireEntity(entity);
-                visit(id, entity, location.Archetype!.Signature, coldData.GetValueOrDefault(entity.Local.Index) ?? []);
+                var signature = trialStorage?.GetSignature(entity.Local.Index, Components) ?? location.Archetype!.Signature;
+                visit(id, entity, signature, coldData.GetValueOrDefault(entity.Local.Index) ?? []);
             }
         }
     }

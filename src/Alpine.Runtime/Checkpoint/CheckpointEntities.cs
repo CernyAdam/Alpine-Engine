@@ -48,7 +48,8 @@ internal static class CheckpointEntities
         writer.BaseStream.Position = end;
     });
 
-    internal static World Restore(byte[] payload, WorldCheckpointFormat format, int chunkBudget, bool reverse)
+    internal static World Restore(byte[] payload, WorldCheckpointFormat format, int chunkBudget, bool reverse,
+        Func<int, int, World>? createWorld = null)
     {
         World? world = null;
         try
@@ -82,7 +83,7 @@ internal static class CheckpointEntities
                     rows.Add(new(id, cold, components));
                 }
 
-                world = new World(seed, chunkBudget);
+                world = createWorld?.Invoke(seed, chunkBudget) ?? new World(seed, chunkBudget);
                 world.RestoreCheckpointCursors(cursor, draws);
                 foreach (var codec in format.Components.Values)
                     codec.Register(world);
