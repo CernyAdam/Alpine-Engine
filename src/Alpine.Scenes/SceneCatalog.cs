@@ -5,21 +5,37 @@ namespace Alpine.Scenes;
 
 public sealed class SceneCatalog
 {
-    private readonly HashSet<AssetId> assets = [];
+    private readonly AssetId root;
+    private readonly Dictionary<AssetId, SceneDocument> assets = [];
+    private readonly Dictionary<(AssetId Owner, SceneInstanceId Instance), SceneInstance> instances = [];
     private readonly Dictionary<SourceObjectId, SceneObject> objects = [];
 
     internal SceneCatalog(SceneDocument source, IEnumerable<SceneDocument> dependencies, bool localOnly)
     {
+        root = source.Asset;
         foreach (var document in dependencies.Prepend(source))
         {
             if (document.Project != source.Project || document.Project.Value == Guid.Empty)
                 throw new SceneFormatException("projectId", "All scene documents must belong to the same project.");
             if (document.Asset.Value == Guid.Empty)
                 throw new SceneFormatException("assetId", "Expected a nonempty asset ID.");
-            if (!assets.Add(document.Asset))
+            if (!assets.TryAdd(document.Asset, document))
                 throw new SceneFormatException("assetId", $"Ambiguous duplicate asset {document.Asset.Value:D}.");
             IndexObjects(document);
+            IndexInstances(document);
         }
+
+        if (!localOnly)
+            foreach (var instance in instances.Values)
+            {
+                string location = $"instances[{instance.Id.Value:D}]";
+                if (!assets.TryGetValue(instance.Source, out var prefab))
+                    throw new SceneFormatException(location, $"Missing source asset {instance.Source.Value:D}.");
+                if (!prefab.Instances.IsEmpty)
+                    throw new SceneFormatException(location, "Nested instances and instance dependency cycles are unsupported.");
+                if (prefab.Objects.Count(obj => obj.Parent is null) != 1)
+                    throw new SceneFormatException(location, "Expected one prefab root.");
+            }
 
         foreach (var (sourceId, obj) in objects)
         {
@@ -30,16 +46,22 @@ public sealed class SceneCatalog
             foreach (var component in obj.Components)
                 foreach (var link in component.Links)
                 {
-                    if (localOnly && sourceId.Asset != link.Target.Source.Asset)
+                    if (localOnly && (link.Target.Instance is not null || sourceId.Asset != link.Target.Source.Asset))
                         continue;
-                    ValidateLink(obj.Id, component.Slot, link);
+                    ValidateLink(sourceId, component.Slot, link);
                 }
         }
     }
 
     public bool TryResolve(SceneReference reference, [NotNullWhen(true)] out SceneTarget? target)
+        => TryResolve(root, reference, out target);
+
+    internal bool TryResolve(AssetId owner, SceneReference reference, [NotNullWhen(true)] out SceneTarget? target)
     {
         target = null;
+        if (reference.Instance is { } instance &&
+            (!instances.TryGetValue((owner, instance), out var declaration) || declaration.Source != reference.Source.Asset))
+            return false;
         if (!objects.TryGetValue(reference.Source, out var obj))
             return false;
 
@@ -54,10 +76,10 @@ public sealed class SceneCatalog
         return true;
     }
 
-    private void ValidateLink(SceneObjectId obj, ComponentSlotId slot, SceneLink link)
+    private void ValidateLink(SourceObjectId obj, ComponentSlotId slot, SceneLink link)
     {
-        string location = $"{SceneJson.ComponentLocation(obj, slot)}.fields.{SceneJson.FieldName(link.FieldId)}";
-        if (!TryResolve(link.Target, out var target))
+        string location = $"{SceneJson.ComponentLocation(obj.Object, slot)}.fields.{SceneJson.FieldName(link.FieldId)}";
+        if (!TryResolve(obj.Asset, link.Target, out var target))
         {
             if (link.Required)
                 throw new SceneFormatException(location, $"Missing required target {link.Target.Source.Asset.Value:D}/" +
@@ -66,6 +88,22 @@ public sealed class SceneCatalog
         }
         if (link.TargetType is not null && target.Component?.TypeKey != link.TargetType)
             throw new SceneFormatException(location, $"Expected target component type '{link.TargetType}'.");
+    }
+
+    private void IndexInstances(SceneDocument document)
+    {
+        if (document.Instances.IsDefault || document.Instances.Length > SceneFormat.MaxObjects)
+            throw new SceneFormatException("instances", $"Expected an array of up to {SceneFormat.MaxObjects} instances.");
+        foreach (var instance in document.Instances)
+        {
+            string location = $"instances[{instance.Id.Value:D}]";
+            if (instance.Id.Value == Guid.Empty || !instances.TryAdd((document.Asset, instance.Id), instance))
+                throw new SceneFormatException(location, "Empty or duplicate instance ID.");
+            if (instance.Source.Value == Guid.Empty)
+                throw new SceneFormatException(location, "Missing source asset ID.");
+            if (instance.Parent is { } parent && !objects.ContainsKey(new SourceObjectId(document.Asset, parent)))
+                throw new SceneFormatException(location, $"Missing local parent {parent.Value:D}.");
+        }
     }
 
     private void IndexObjects(SceneDocument document)

@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Alpine.Scenes;
 
-public enum SceneFieldKind { Boolean, Integer, Number, String, Vector3, Quaternion, SourceReference }
+public enum SceneFieldKind { Boolean, Integer, Number, String, Vector3, Quaternion, SourceReference, AssetReference }
 
 public sealed record SceneField(int Id, SceneFieldKind Kind, bool Required = true,
     double? Minimum = null, double? Maximum = null, string? TargetType = null);
@@ -34,8 +34,9 @@ public sealed class SceneComponentSchema
                     field.Kind is not (SceneFieldKind.Number or SceneFieldKind.Vector3)))
                 throw new ArgumentException($"'{typeKey}' v{version} field {field.Id} has invalid numeric bounds.",
                     nameof(fields));
-            if (field.TargetType is not null &&
-                (field.Kind != SceneFieldKind.SourceReference || !SceneJson.IsTypeKey(field.TargetType)))
+            if (field.Kind == SceneFieldKind.AssetReference && field.TargetType is null ||
+                field.TargetType is not null && (field.Kind is not (SceneFieldKind.SourceReference or
+                    SceneFieldKind.AssetReference) || !SceneJson.IsTypeKey(field.TargetType)))
                 throw new ArgumentException($"'{typeKey}' v{version} field {field.Id} has an invalid target type.",
                     nameof(fields));
             previousId = field.Id;

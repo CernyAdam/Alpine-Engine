@@ -153,7 +153,8 @@
         "type": "Project",
         "dependencies": {
           "Alpine.Core": "[0.1.0-dev.1, )",
-          "Alpine.Ecs": "[0.1.0, )"
+          "Alpine.Ecs": "[0.1.0, )",
+          "Alpine.Scenes": "[0.1.0, )"
         }
       },
       "alpine.scenes": {

@@ -13,7 +13,7 @@ public sealed class WorldSession : IDisposable
     private readonly IWorldSimulation simulation;
     private readonly RuntimeHost host;
     private readonly Action<long> executeTick;
-    private readonly WorldViewRing views;
+    private readonly WorldViewRing<WorldViewSample> views;
     private readonly Dictionary<string, WorldSystem> systems = new(StringComparer.Ordinal);
     private readonly Dictionary<(string System, PersistentEntityId Subject), ulong> randomDraws = [];
     private readonly List<CommittedWorldEvent> committedEvents = [];
@@ -98,7 +98,14 @@ public sealed class WorldSession : IDisposable
     public IViewLease? AcquireLastView()
     {
         lock (ingress)
-            return views.Acquire();
+            return views.Acquire() is { } lease ? new SessionViewLease(lease) : null;
+    }
+
+    private sealed class SessionViewLease(WorldViewRing<WorldViewSample>.Lease lease) : IViewLease
+    {
+        public WorldViewSample Latest => lease.Latest;
+        public WorldViewSample? Previous => lease.Previous;
+        public void Dispose() => lease.Dispose();
     }
 
     /// <summary>Copies committed journal entries after the supplied sequence. Start with sequence zero.</summary>

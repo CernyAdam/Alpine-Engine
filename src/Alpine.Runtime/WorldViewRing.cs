@@ -1,18 +1,20 @@
 namespace Alpine.Runtime;
 
 // The session gate makes view acquisition atomic with the completed tick and event journal.
-internal sealed class WorldViewRing(object gate)
+internal sealed class WorldViewRing<T>(object gate) where T : class
 {
     private readonly Slot[] slots = [new(), new(), new()];
     private Slot? previous;
     private Slot? latest;
     private int writer;
     private bool closed;
+    private int leases;
 
     internal long Skipped { get; private set; }
+    internal int LeaseCount => leases;
     internal bool CanWrite => slots[writer].Pins == 0;
 
-    internal void Publish(WorldViewSample? sample)
+    internal void Publish(T? sample)
     {
         if (sample is null)
         {
@@ -27,12 +29,13 @@ internal sealed class WorldViewRing(object gate)
         writer = (writer + 1) % slots.Length;
     }
 
-    internal IViewLease? Acquire()
+    internal Lease? Acquire()
     {
         if (latest is null)
             return null;
 
         var lease = new Lease(this, latest, previous);
+        leases++;
         latest.Pins++;
         if (previous is not null)
             previous.Pins++;
@@ -48,24 +51,31 @@ internal sealed class WorldViewRing(object gate)
                 slot.Sample = null;
     }
 
+    internal void WaitForDrain()
+    {
+        lock (gate)
+            while (leases != 0)
+                Monitor.Wait(gate);
+    }
+
     private void Release(Slot slot)
     {
         if (--slot.Pins == 0 && closed)
             slot.Sample = null;
     }
 
-    private sealed class Slot
+    internal sealed class Slot
     {
-        internal WorldViewSample? Sample;
+        internal T? Sample;
         internal int Pins;
     }
 
-    private sealed class Lease(WorldViewRing ring, Slot latest, Slot? previous) : IViewLease
+    internal sealed class Lease(WorldViewRing<T> ring, Slot latest, Slot? previous) : IDisposable
     {
         private bool disposed;
 
-        public WorldViewSample Latest => Read(latest)!;
-        public WorldViewSample? Previous => Read(previous);
+        public T Latest => Read(latest)!;
+        public T? Previous => Read(previous);
 
         public void Dispose()
         {
@@ -77,10 +87,12 @@ internal sealed class WorldViewRing(object gate)
                 ring.Release(latest);
                 if (previous is not null)
                     ring.Release(previous);
+                if (--ring.leases == 0 && ring.closed)
+                    Monitor.PulseAll(ring.Gate);
             }
         }
 
-        private WorldViewSample? Read(Slot? slot)
+        private T? Read(Slot? slot)
         {
             lock (ring.Gate)
             {

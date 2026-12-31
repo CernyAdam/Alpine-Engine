@@ -1,10 +1,10 @@
 # E3-08 scene documents
 
-`Alpine.Scenes` is a CPU-only source format library. A `SceneDocument` holds authoring objects and versioned component fields. `SceneCatalog` indexes sources within a project and resolves declared links. `PrepareCook` derives a plan of object IDs, parent IDs and readable components after validating the source set. Live entity allocation and hierarchy activation follow in E3-09.
+`Alpine.Scenes` is a CPU-only source format library. A `SceneDocument` holds authoring objects and versioned component fields. `SceneCatalog` indexes sources within a project and resolves declared links. `PrepareCook` derives a plan of object IDs, parent IDs and readable components after validating the source set. Live entity allocation and hierarchy activation use the [E3-09 activation contract](activation.md).
 
 ## Schema 1
 
-The root properties are `schema`, `projectId`, `assetId` and `objects`. Each object has `id`, `name`, a local `parent` ID or null, and `components`. Each component has `slotId`, `type`, `version`, `required` and a JSON object of `fields`. A known schema uses positive integer field IDs spelled in decimal as property names. Component versions are positive integers independent of the document version. The `required` component flag controls whether a cook can omit the component when its schema is unavailable.
+The required root properties are `schema`, `projectId`, `assetId` and `objects`. E3-09 adds the optional [`instances` array](activation.md#source-and-runtime-identity). Each object has `id`, `name`, a local `parent` ID or null, and `components`. Each component has `slotId`, `type`, `version`, `required` and a JSON object of `fields`. A known schema uses positive integer field IDs spelled in decimal as property names. Component versions are positive integers independent of the document version. The `required` component flag controls whether a cook can omit the component when its schema is unavailable.
 
 | Identity | Scope and rule |
 |---|---|
@@ -12,7 +12,7 @@ The root properties are `schema`, `projectId`, `assetId` and `objects`. Each obj
 | `AssetId` | 128-bit source identity. The scene header carries the ID using the same GUID representation as the E2 chair sidecar. Renaming or moving the scene preserves its asset ID. |
 | `SceneObjectId` | Unique within an asset. `SourceObjectId` combines asset ID and object ID. |
 | `ComponentSlotId` | Unique within an object, including when several components share a type. Append it to a source object address to resolve one component. |
-| `SceneInstanceId` | Scoped to the containing scene. `SceneInstanceAddress` combines an instance ID, source object ID and optional component slot. E3-09 adds instance declarations and resolution. |
+| `SceneInstanceId` | Scoped to the containing scene. `SceneInstanceAddress` combines an instance ID, source object ID and optional component slot. E3-09 resolves this address in an activated scene. |
 
 IDs are nonempty GUIDs in hyphenated D format. A source link is an object containing `assetId`, `objectId` and, for a component link, `slotId`. A field can require a particular component type. Required links must resolve before save or cook. Optional links can be absent, null or unresolved, and a resolved link must satisfy the declared target type. Object names and file paths are authoring metadata. Runtime entity handles and storage offsets belong to their own representations.
 

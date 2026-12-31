@@ -75,6 +75,12 @@ internal static class ScenePayload
             case SceneFieldKind.Quaternion:
                 WriteVector(writer, value, location, null, null, quaternion: true);
                 break;
+            case SceneFieldKind.AssetReference:
+                if (value.ValueKind == JsonValueKind.Null && !field.Required)
+                    writer.WriteNullValue();
+                else
+                    writer.WriteStringValue(SceneJson.Id(value, location));
+                break;
             case SceneFieldKind.SourceReference:
                 if (value.ValueKind == JsonValueKind.Null && !field.Required)
                 {

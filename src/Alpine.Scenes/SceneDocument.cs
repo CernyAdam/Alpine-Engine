@@ -10,11 +10,19 @@ public readonly record struct SceneInstanceId(Guid Value);
 public readonly record struct ComponentSlotId(Guid Value);
 
 public readonly record struct SourceObjectId(AssetId Asset, SceneObjectId Object);
-public readonly record struct SceneReference(SourceObjectId Source, ComponentSlotId? Slot = null);
+public readonly record struct SceneReference(SourceObjectId Source, ComponentSlotId? Slot = null)
+{
+    public SceneInstanceId? Instance { get; init; }
+}
 public readonly record struct SceneInstanceAddress(SceneInstanceId Instance, SceneObjectId SourceObject,
     ComponentSlotId? Slot = null);
 
-public sealed record SceneDocument(ProjectId Project, AssetId Asset, ImmutableArray<SceneObject> Objects);
+public sealed record SceneDocument(ProjectId Project, AssetId Asset, ImmutableArray<SceneObject> Objects)
+{
+    public ImmutableArray<SceneInstance> Instances { get; init; } = [];
+}
+
+public sealed record SceneInstance(SceneInstanceId Id, AssetId Source, SceneObjectId? Parent);
 
 public sealed record SceneObject(SceneObjectId Id, string Name, SceneObjectId? Parent,
     ImmutableArray<SceneComponent> Components);
@@ -40,7 +48,7 @@ public sealed class SceneComponent
     public JsonElement Fields { get; }
     public bool IsReadOnly => Schema is null;
 
-    internal SceneComponentSchema? Schema { get; }
+    public SceneComponentSchema? Schema { get; }
     internal ImmutableArray<SceneLink> Links { get; }
 }
 

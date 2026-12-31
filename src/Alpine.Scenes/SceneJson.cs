@@ -107,14 +107,19 @@ internal static class SceneJson
 
     internal static SceneReference Reference(JsonElement value, string location)
     {
-        var members = Members(value, location, 3);
-        RequireOnly(members, location, "assetId", "objectId", "slotId");
+        var members = Members(value, location, 4);
+        RequireOnly(members, location, "assetId", "objectId", "slotId", "instanceId");
         var asset = new AssetId(Id(Required(members, "assetId", location), $"{location}.assetId"));
         var obj = new SceneObjectId(Id(Required(members, "objectId", location), $"{location}.objectId"));
         ComponentSlotId? slot = members.TryGetValue("slotId", out var id)
             ? new ComponentSlotId(Id(id, $"{location}.slotId"))
             : null;
-        return new SceneReference(new SourceObjectId(asset, obj), slot);
+        return new SceneReference(new SourceObjectId(asset, obj), slot)
+        {
+            Instance = members.TryGetValue("instanceId", out var instance)
+                ? new SceneInstanceId(Id(instance, $"{location}.instanceId"))
+                : null
+        };
     }
 
     internal static void WriteReference(Utf8JsonWriter writer, SceneReference reference)
@@ -124,6 +129,8 @@ internal static class SceneJson
         writer.WriteString("objectId", reference.Source.Object.Value);
         if (reference.Slot is { } slot)
             writer.WriteString("slotId", slot.Value);
+        if (reference.Instance is { } instance)
+            writer.WriteString("instanceId", instance.Value);
         writer.WriteEndObject();
     }
 

@@ -12,7 +12,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-06 | Passed | macOS arm64, 42 focused checks per configuration, 199 Release tests and all eight automated E1 checks passed. The departure-tick closure blocked admission with both one and two active workers. [Graph contract and fixture](graph.md) |
 | E3-07 | Passed | macOS arm64, all five full-day runs matched across 288 ticks and one or three active workers. The wrong-winner control exited 4 at the first event. 202 Release tests and all eight automated E1 checks passed. [A07 fixture and commands](day.md) |
 | E3-08 | Passed | macOS arm64, 36 focused checks per configuration, 223 Release tests and all eight automated E1 checks passed. Scene bytes matched under en-US and fr-FR. [Scene format and fixture](scenes.md) |
-| E3-09 | Pending | Hierarchy, instances and staged activation |
+| E3-09 | Passed | macOS arm64, 60 focused checks in Debug and Release, 234 Release tests and all eight automated E1 checks passed. The fixture retired 25 presentation revisions with zero outstanding ownership and preserved 26 independent simulation ticks. Scene GPU comparison remains open. [Activation contract and fixture](activation.md) |
 | E3-10 | Pending | A08 changed chunk layout and checkpoint continuation |
 | E3-11 | Pending | Headless and desktop moving carriers on the E2 hillside |
 | E3-12 | Pending | Arch and owned store trial harness and baseline dataset |
@@ -389,3 +389,52 @@ Append a dated entry for each run below.
 - The display-free Gate replay matched the reference bytes with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Its fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`.
 - The successful verification commands exited 0. The E1 verifier passed all eight automated checks, including 223 tests, isolated package consumption, three fresh-process replays and SDL 3.4.20 diagnostics. Its three interactive desktop checks reported `manualOptInRequired`. Retained receipts include `artifacts/e3-08/release-all.trx`, `artifacts/e3-08/replay.json` and `artifacts/e1-verify/e38eed5917e04e948aede781b4882c93.json`. Their digests and the focused logs and A07 report digests are in `artifacts/e3-08/SHA256SUMS`, SHA-256 `3b183d44501a5d85bd577f91a387767d038814047703e1e079979440232c6732`.
 - This run supplies macOS arm64 evidence. Native Windows scene and file-replacement checks and the existing E1 and E2 platform gaps remain open. Next action is [E3-09 · Activate a scene and preserve its hierarchy](prompts/09-activation.md). Use the source catalog for staged validation before allocating live handles.
+
+### E3-09 · 2026-12-31
+
+- Started from clean revision `7a46529191e099b7759921648bfae669b3656c6d` on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405 and .NET 10.0.16. Verified E3-08 before editing with a locked restore, a clean Release build and all 36 scene document, ECS contract and dependency tests.
+- Added `src/Alpine.Core/WorldPose.cs`, which uses the E2-06 `WorldTransforms` helper to compose the linear basis and preserves double world translations. In `src/Alpine.Scenes/`, added `SceneActivationPlan.cs` and updated `SceneCatalog.cs`, `SceneComponentSchema.cs`, `SceneDocument.cs`, `SceneFormat.cs`, `SceneJson.cs` and `ScenePayload.cs` for one-level instances, typed CPU asset fields and qualified links. Schema 1 sources without instances still normalize to their E3-08 bytes.
+- Added `SceneStage.cs`, `SceneHierarchy.cs`, `SceneRuntime.cs`, `SceneView.cs` and `LiveScene.cs` in `src/Alpine.Runtime/`. Updated `WorldSession.cs` and `WorldViewRing.cs` to share pin management with activated scenes. The public scene runtime stages worker-loaded sources, exposes immutable views and revision-scoped jobs, and supports distinct preserve-local and preserve-world operations. It uses E3-03 structural playback for scene allocation and retirement.
+- Added the single project edge `Alpine.Runtime` → `Alpine.Scenes` in `Alpine.Runtime.csproj` and refreshed Runtime, Desktop, Headless and test package locks. NuGet versions and hashes matched the prior locks. Updated `DependencyTests.cs` to check the expanded managed Headless graph. Added `SceneActivationTests.cs`, the three `activation-*.json` scene fixtures, the [activation contract](activation.md) and a cross-reference in [the source format guide](scenes.md).
+- Ran the following commands at the Git root. The first sandboxed prerequisite test exited 1 because VSTest could not bind localhost. The successful tests and foundation verifier used localhost access. Locked restores used the offline package cache with remote NuGet audit disabled.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false \
+    --filter 'FullyQualifiedName~SceneDocumentTests|FullyQualifiedName~EcsContractTests|FullyQualifiedName~DependencyTests' \
+    --logger 'trx;LogFileName=prerequisite-e3-08.trx' --results-directory artifacts/e3-09 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+
+  dotnet restore Alpine.slnx --force-evaluate --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  # Repeat the locked restore and Release build above after applying E3-09.
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter='FullyQualifiedName~SceneActivationTests|FullyQualifiedName~SceneDocumentTests|FullyQualifiedName~EcsQueryTests|FullyQualifiedName~WorldSchedulerTests|FullyQualifiedName~CubeProjectionTests|FullyQualifiedName~DependencyTests'
+  for configuration in Debug Release; do
+    receipt=$(printf '%s' "$configuration" | tr '[:upper:]' '[:lower:]')-focused
+    dotnet test Alpine.slnx --configuration "$configuration" --no-build -m:1 -nr:false --filter "$filter" \
+      --logger 'console;verbosity=detailed' --logger "trx;LogFileName=$receipt.trx" \
+      --results-directory artifacts/e3-09 -- RunConfiguration.TreatNoTestsAsError=true
+  done
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-09 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-09/replay.json
+  cmp "$reference" artifacts/e3-09/replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- The successful commands exited 0. Both builds reported zero warnings and errors. The focused run passed 60 of 60 in each configuration, including 11 activation tests. The full Release suite and the E1 verifier each passed 234 of 234, with zero failures or skips. All eight automated E1 checks passed, including isolated Core package consumption, the managed Headless dependency boundary, three fresh-process replays and SDL 3.4.20 diagnostics. The three interactive E1 desktop checks reported `manualOptInRequired`.
+- At 16, 32 and 64 KiB, the version 1 scene produced 12 entities with six exact resolved links and two distinct CPU reservations per revision. Reversing document rows retained the normalized bytes and persistent targets. ECS child rows preceded parent rows in the fixture, and view order was parent-first. The selective edit recomputed four transforms and kept the clean static branch cached. The three reference points matched within 1 mm before and after the reparent operations. Cycles, a singular parent, shear, ambiguous instancing and a missing required socket failed without publishing partial changes.
+- The lifecycle fixture stopped an interrupted load after acquiring a CPU reservation, released the staged owners, and kept the previous scene. Missing-asset and canceled-publication controls also retained the current view. An in-flight callback observed cancellation and joined. A held lease kept its CPU data through retirement, and a delayed callback carrying the previous revision was rejected. Across 25 presentation revisions at 32 KiB and one simulation owner, all 50 CPU leases were released. Each retirement reported zero entities, chunks, links, assets, jobs and leases. The independent simulation used seed 41009 and retained its entity while reaching tick 26. The pose and reference comparisons showed no divergence.
+- The display-free schema 1 Gate replay matched the reference bytes with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. Retained receipts include `artifacts/e3-09/prerequisite-e3-08.trx`, `artifacts/e3-09/release-all.trx`, `artifacts/e3-09/replay.json` and `artifacts/e1-verify/1d4d706d40c24ad0a4746e24e2c7271d.json`. Their digests and the baseline log digests are in `artifacts/e3-09/SHA256SUMS`, SHA-256 `86ff81b0fed73364c0fc1be4827b0a076ccf6e5371642fee08c85d000b259486`.
+- Scene-based CPU, picking and native GPU pose comparison and Windows x64 verification remain open. The existing E1 and E2 native gaps, editor commands and E4 acceptance remain open. Next action is [E3-10 · Reload a checkpoint into a different chunk layout](prompts/10-checkpoint.md) using the public session and scene fixture.

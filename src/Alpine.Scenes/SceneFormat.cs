@@ -88,6 +88,23 @@ public sealed class SceneFormat
             foreach (var obj in source.Objects.OrderBy(obj => obj.Id.Value))
                 WriteObject(writer, obj);
             writer.WriteEndArray();
+            if (!source.Instances.IsEmpty)
+            {
+                writer.WriteStartArray("instances");
+                foreach (var instance in source.Instances.OrderBy(instance => instance.Id.Value))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("id", instance.Id.Value);
+                    writer.WriteString("sourceAssetId", instance.Source.Value);
+                    if (instance.Parent is { } parent)
+                        writer.WriteString("parent", parent.Value);
+                    else
+                        writer.WriteNull("parent");
+                    writer.WriteEndObject();
+                    CheckSize(writer);
+                }
+                writer.WriteEndArray();
+            }
             writer.WriteEndObject();
             CheckSize(writer);
         }
@@ -125,7 +142,13 @@ public sealed class SceneFormat
     public SceneCookPlan PrepareCook(SceneDocument source, params SceneDocument[] dependencies)
     {
         var catalog = Validate(source, dependencies);
-        foreach (var document in dependencies.Prepend(source))
+        ValidateCookComponents(catalog, dependencies.Prepend(source));
+        return new SceneCookPlan(source.Project, source.Asset, CookObjects(source));
+    }
+
+    internal static void ValidateCookComponents(SceneCatalog catalog, IEnumerable<SceneDocument> documents)
+    {
+        foreach (var document in documents)
             foreach (var obj in document.Objects)
                 foreach (var component in obj.Components)
                 {
@@ -134,7 +157,7 @@ public sealed class SceneFormat
                             $"Cooking requires a reader for '{component.TypeKey}' v{component.Version}.");
                     foreach (var link in component.Links)
                     {
-                        if (link.Required && catalog.TryResolve(link.Target, out var target) &&
+                        if (link.Required && catalog.TryResolve(document.Asset, link.Target, out var target) &&
                             target.Component is { IsReadOnly: true })
                             throw new SceneFormatException(
                                 $"{SceneJson.ComponentLocation(obj.Id, component.Slot)}.fields.{SceneJson.FieldName(link.FieldId)}",
@@ -142,11 +165,12 @@ public sealed class SceneFormat
                     }
                 }
 
-        var objects = source.Objects.OrderBy(obj => obj.Id.Value).Select(obj => new SceneCookObject(obj.Id, obj.Parent,
+    }
+
+    internal static ImmutableArray<SceneCookObject> CookObjects(SceneDocument source) =>
+        source.Objects.OrderBy(obj => obj.Id.Value).Select(obj => new SceneCookObject(obj.Id, obj.Parent,
             obj.Components.Where(component => !component.IsReadOnly).OrderBy(component => component.Slot.Value)
                 .ToImmutableArray())).ToImmutableArray();
-        return new SceneCookPlan(source.Project, source.Asset, objects);
-    }
 
     public SceneDocument Migrate(SceneDocument source, params SceneDocument[] dependencies)
     {
@@ -169,6 +193,8 @@ public sealed class SceneFormat
         var used = dependencies.Select(document => document.Asset.Value).ToHashSet();
         used.Add(source.Asset.Value);
         used.Add(source.Project.Value);
+        foreach (var instance in source.Instances)
+            used.Add(instance.Id.Value);
         foreach (var obj in source.Objects)
         {
             used.Add(obj.Id.Value);
@@ -194,15 +220,30 @@ public sealed class SceneFormat
         var slots = source.Objects.SelectMany(obj => obj.Components.Select(component => (obj.Id, component.Slot)))
             .ToDictionary(key => key, _ => new ComponentSlotId(FreshId(used)));
 
-        SceneReference Remap(SceneReference reference) => reference.Source.Asset == source.Asset
-            ? new SceneReference(new SourceObjectId(asset, objects.GetValueOrDefault(reference.Source.Object, reference.Source.Object)),
-                reference.Slot is { } slot ? slots.GetValueOrDefault((reference.Source.Object, slot), slot) : null)
-            : reference;
+        var instances = source.Instances.ToDictionary(instance => instance.Id, _ => new SceneInstanceId(FreshId(used)));
+
+        SceneReference Remap(SceneReference reference)
+        {
+            if (reference.Instance is { } instance)
+                return reference with { Instance = instances.GetValueOrDefault(instance, instance) };
+            if (reference.Source.Asset != source.Asset)
+                return reference;
+
+            return new SceneReference(new SourceObjectId(asset, objects.GetValueOrDefault(reference.Source.Object, reference.Source.Object)),
+                reference.Slot is { } slot ? slots.GetValueOrDefault((reference.Source.Object, slot), slot) : null);
+        }
 
         var copy = new SceneDocument(source.Project, asset, source.Objects.Select(obj =>
             new SceneObject(objects[obj.Id], obj.Name, obj.Parent is { } parent ? objects[parent] : null,
                 obj.Components.Select(component => CopyComponent(component, slots[(obj.Id, component.Slot)], Remap,
-                    SceneJson.ComponentLocation(obj.Id, component.Slot))).ToImmutableArray())).ToImmutableArray());
+                    SceneJson.ComponentLocation(obj.Id, component.Slot))).ToImmutableArray())).ToImmutableArray())
+        {
+            Instances = source.Instances.Select(instance => instance with
+            {
+                Id = instances[instance.Id],
+                Parent = instance.Parent is { } parent ? objects[parent] : null
+            }).ToImmutableArray()
+        };
         Validate(copy, [source, .. dependencies]);
         return copy;
     }
@@ -214,14 +255,32 @@ public sealed class SceneFormat
         int version = SceneJson.PositiveInt(SceneJson.Required(members, "schema", location), "scene.schema");
         if (version != DocumentVersion)
             throw new SceneFormatException("scene.schema", $"Unsupported document version {version}.");
-        SceneJson.RequireOnly(members, location, "schema", "projectId", "assetId", "objects");
+        SceneJson.RequireOnly(members, location, "schema", "projectId", "assetId", "objects", "instances");
         var project = new ProjectId(SceneJson.Id(SceneJson.Required(members, "projectId", location), "scene.projectId"));
         var asset = new AssetId(SceneJson.Id(SceneJson.Required(members, "assetId", location), "scene.assetId"));
 
         var objects = ImmutableArray.CreateBuilder<SceneObject>();
         foreach (var obj in SceneJson.Array(SceneJson.Required(members, "objects", location), "scene.objects", MaxObjects))
             objects.Add(ParseObject(obj, $"scene.objects[{objects.Count}]"));
-        return new SceneDocument(project, asset, objects.ToImmutable());
+        var instances = ImmutableArray.CreateBuilder<SceneInstance>();
+        if (members.TryGetValue("instances", out var declarations))
+            foreach (var declaration in SceneJson.Array(declarations, "scene.instances", MaxObjects))
+                instances.Add(ParseInstance(declaration, $"scene.instances[{instances.Count}]"));
+
+        return new SceneDocument(project, asset, objects.ToImmutable()) { Instances = instances.ToImmutable() };
+    }
+
+    private static SceneInstance ParseInstance(JsonElement value, string location)
+    {
+        var members = SceneJson.Members(value, location, 3);
+        SceneJson.RequireOnly(members, location, "id", "sourceAssetId", "parent");
+        var id = new SceneInstanceId(SceneJson.Id(SceneJson.Required(members, "id", location), $"{location}.id"));
+        var source = new AssetId(SceneJson.Id(SceneJson.Required(members, "sourceAssetId", location),
+            $"{location}.sourceAssetId"));
+        var parent = SceneJson.Required(members, "parent", location);
+        return new SceneInstance(id, source, parent.ValueKind == JsonValueKind.Null
+            ? null
+            : new SceneObjectId(SceneJson.Id(parent, $"{location}.parent")));
     }
 
     private SceneObject ParseObject(JsonElement value, string location)
