@@ -10,6 +10,7 @@
     <ProjectReference Include="../../src/Alpine.Ecs/Alpine.Ecs.csproj" />
     <ProjectReference Include="../../src/Alpine.Runtime/Alpine.Runtime.csproj" />
     <ProjectReference Include="../../src/Alpine.Headless/Alpine.Headless.csproj" />
+    <ProjectReference Include="../../src/Alpine.Scenes/Alpine.Scenes.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -47,6 +48,8 @@
     <None Include="../../docs/e1/examples/gate-reference.json" Link="gate-reference.json"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/e3/examples/route-graph-v1.json" Link="route-graph-v1.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/e3/examples/scenes/*.json" Link="scenes/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

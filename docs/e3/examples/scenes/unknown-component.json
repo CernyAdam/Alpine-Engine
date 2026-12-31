@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "projectId": "90000000-0000-4000-8000-000000000001",
+  "assetId": "d0444a8f-001a-4b23-adea-57d313154054",
+  "objects": [
+    {
+      "id": "bedc2f80-e638-4efb-abc7-c4978b901caa",
+      "name": "Spare door",
+      "parent": null,
+      "components": [
+        {
+          "slotId": "c0000000-0000-4000-8000-000000000005",
+          "type": "gallery.hinge",
+          "version": 99,
+          "required": false,
+          "fields": {"99":[true, null, {"tokens":[3.00e+2,"\u2603"]}],"1":{ "custom":false }}
+        },
+        {
+          "slotId": "c0000000-0000-4000-8000-000000000006",
+          "type": "alpine.transform",
+          "version": 1,
+          "required": true,
+          "fields": {"1":[0,0,0],"2":[0,0,0,1],"3":[1,1,1]}
+        }
+      ]
+    }
+  ]
+}

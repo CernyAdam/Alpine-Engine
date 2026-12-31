@@ -11,7 +11,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-05 | Passed | macOS arm64, 33 focused checks per configuration, 190 Release tests and all eight automated E1 checks passed. Serial and parallel journals matched with up to three concurrent jobs. [Scheduler contract](scheduler.md) |
 | E3-06 | Passed | macOS arm64, 42 focused checks per configuration, 199 Release tests and all eight automated E1 checks passed. The departure-tick closure blocked admission with both one and two active workers. [Graph contract and fixture](graph.md) |
 | E3-07 | Passed | macOS arm64, all five full-day runs matched across 288 ticks and one or three active workers. The wrong-winner control exited 4 at the first event. 202 Release tests and all eight automated E1 checks passed. [A07 fixture and commands](day.md) |
-| E3-08 | Pending | Scene serialization, IDs and unknown payloads |
+| E3-08 | Passed | macOS arm64, 36 focused checks per configuration, 223 Release tests and all eight automated E1 checks passed. Scene bytes matched under en-US and fr-FR. [Scene format and fixture](scenes.md) |
 | E3-09 | Pending | Hierarchy, instances and staged activation |
 | E3-10 | Pending | A08 changed chunk layout and checkpoint continuation |
 | E3-11 | Pending | Headless and desktop moving carriers on the E2 hillside |
@@ -340,3 +340,52 @@ Append a dated entry for each run below.
 - The deliberate expected-winner change kept every total identical and exited 4 with empty standard output. The first divergence was tick 1, resource `station/1`, dispatch 100011, journal sequence 1, seat 3. The expected party was 30 and the actual party was 20. The successful comparisons had no divergence.
 - Retained reports, timings, the failure receipt and test logs are under `artifacts/e3-07/`. The digest manifest `artifacts/e3-07/SHA256SUMS` verified successfully and has SHA-256 `180ce6ca11d27b6ca41570768f59ea8604ea4db5cb660a2b2c7dc301862180f3`. It includes the serial full-day report, SHA-256 `a6c04be79eddeecb657edd174865599ba576f8e288ba47ae9eaf2c6e24f2da81`, and the verifier receipt `artifacts/e1-verify/8dd236d5bf2a464f8e1ed187ccb741be.json`, SHA-256 `36c6d3f08bace40722c00e32af52435bbb199c9aaef5e79ad2b8e074c2c36351`.
 - Open checks are E3-10 reload into a different chunk layout, the editor-launched conformance leg, native Windows x64, cross-host comparison and the E1 and E2 desktop gaps above. Next action is [E3-08 · Round-trip scene IDs and component fields](prompts/08-scenes.md).
+
+### E3-08 · 2026-12-31
+
+- Started from clean revision `f86e65555b7fe23b4dfae34d81421d75d55846f8` and tested the local E3-08 changes on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405 and .NET 10.0.16.
+- Added the standalone CPU-only `Alpine.Scenes` project, its package lock, and `SceneDocument.cs`, `SceneComponentSchema.cs`, `SceneCatalog.cs`, `SceneFormat.cs`, `SceneJson.cs` and `ScenePayload.cs`. The library defines source IDs, versioned schemas, a read-only opaque field payload, a source catalog, a validated cook plan, and copy, migration and save operations. Reviewed the E3-01 schema registrations and the E2 chair's 128-bit asset sidecar ID.
+- Added `SceneDocumentTests.cs`, the four [scene fixtures](examples/scenes/) and the [schema, limits and reproduction guide](scenes.md). Updated `Alpine.slnx`, the test project, its lock and `DependencyTests.cs`. The sole added project edge is `Alpine.Tests` → `Alpine.Scenes`. The lock refresh added that project and preserved the package versions and hashes. The Headless dependency graph is unchanged.
+- Verified E3-07 in the checkout. All three `HeadlessDayTests` passed. The five display-free full-day processes matched over 288 ticks using fixture version 1, world seed 41007, party seed 7007 and 32 KiB chunks. Actual peak worker counts were one and three. The runs matched 582 parties, 653 boarded people, 252 dispatches, 36 blocked dispatches, 360 committed events and 6,813 units each of debits and credits. Elapsed simulation time ranged from 244.7323 to 261.534 ms. The altered-winner control exited 4 at tick 1, station 1, event 100011, expected party 30 and actual party 20 at seat 3. No successful run diverged. The comparison and control commands are in the [A07 guide](day.md#reproduce).
+- Ran the following commands at the Git root. The first sandboxed prerequisite test exited 1 when VSTest could not bind localhost. The successful prerequisite, focused and full tests and verifier had localhost access. The locked restores used the offline package cache with remote NuGet audit disabled.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false \
+    --filter FullyQualifiedName~HeadlessDayTests --logger 'trx;LogFileName=prerequisite-e3-07.trx' \
+    --results-directory artifacts/e3-08 -- RunConfiguration.TreatNoTestsAsError=true
+
+  dotnet restore tests/Alpine.Tests/Alpine.Tests.csproj --force-evaluate --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  # Repeat the locked solution restore and serial Release build above for E3-08.
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter='FullyQualifiedName~SceneDocumentTests|FullyQualifiedName~EcsContractTests|FullyQualifiedName~DependencyTests'
+  for configuration in Debug Release; do
+    receipt=$(printf '%s' "$configuration" | tr '[:upper:]' '[:lower:]')-focused
+    dotnet test Alpine.slnx --configuration "$configuration" --no-build -m:1 -nr:false --filter "$filter" \
+      --logger 'console;verbosity=detailed' --logger "trx;LogFileName=$receipt.trx" \
+      --results-directory artifacts/e3-08 -- RunConfiguration.TreatNoTestsAsError=true
+  done
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-08 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-08/replay.json
+  cmp "$reference" artifacts/e3-08/replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- Both builds reported zero warnings and errors. The focused run passed 36 of 36 in each configuration, including 21 scene cases, 13 E3-01 cases and two dependency cases. The full Release suite passed 223 of 223 with zero failures or skips. The schema 1 gallery source normalized to identical 2,488-byte output under `en-US` and `fr-FR` after reload and reorder. SHA-256 was `ba0b0d7eaf250b51dd71b6f47af7315aa82b40f60ae8284d82dc430e5f93a9c3`.
+- After rename, reorder and relocation the scene still resolved the chosen 90-degree hinge slot among two hinge slots and two same-named children. Copy allocated fresh asset, object and slot IDs, remapped the parent and local links, and preserved the external stop's address. The 90-degree hinge migrated to π/2 radians and two renamed CLR bindings produced the same field bytes. The 450-degree control failed at v2 field 3 and preserved the original. Optional opaque payload bytes survived an unrelated edit, and a required unknown type and required link to an omitted slot blocked cooking. Duplicate assets and missing required references left the last saved file byte-identical.
+- The display-free Gate replay matched the reference bytes with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Its fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`.
+- The successful verification commands exited 0. The E1 verifier passed all eight automated checks, including 223 tests, isolated package consumption, three fresh-process replays and SDL 3.4.20 diagnostics. Its three interactive desktop checks reported `manualOptInRequired`. Retained receipts include `artifacts/e3-08/release-all.trx`, `artifacts/e3-08/replay.json` and `artifacts/e1-verify/e38eed5917e04e948aede781b4882c93.json`. Their digests and the focused logs and A07 report digests are in `artifacts/e3-08/SHA256SUMS`, SHA-256 `3b183d44501a5d85bd577f91a387767d038814047703e1e079979440232c6732`.
+- This run supplies macOS arm64 evidence. Native Windows scene and file-replacement checks and the existing E1 and E2 platform gaps remain open. Next action is [E3-09 · Activate a scene and preserve its hierarchy](prompts/09-activation.md). Use the source catalog for staged validation before allocating live handles.

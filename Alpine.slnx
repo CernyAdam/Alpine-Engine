@@ -6,6 +6,7 @@
     <Project Path="src/Alpine.Headless/Alpine.Headless.csproj" />
     <Project Path="src/Alpine.Platform.Sdl/Alpine.Platform.Sdl.csproj" />
     <Project Path="src/Alpine.Runtime/Alpine.Runtime.csproj" />
+    <Project Path="src/Alpine.Scenes/Alpine.Scenes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Alpine.Tests/Alpine.Tests.csproj" />

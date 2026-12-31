@@ -23,10 +23,11 @@ public sealed class DependencyTests
 
         AssertDependencies(targets, "Alpine.Core");
         AssertDependencies(targets, "Alpine.Ecs");
+        AssertDependencies(targets, "Alpine.Scenes");
         AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core", "Alpine.Ecs");
         AssertDependencies(targets, "Alpine.Headless", "Alpine.Runtime");
         CollectionAssert.AreEquivalent(
-            new[] { "Alpine.Tests", "Alpine.Core", "Alpine.Ecs", "Alpine.Runtime", "Alpine.Headless" },
+            new[] { "Alpine.Tests", "Alpine.Core", "Alpine.Ecs", "Alpine.Runtime", "Alpine.Headless", "Alpine.Scenes" },
             manifest.RootElement.GetProperty("libraries").EnumerateObject()
                 .Where(entry => entry.Value.GetProperty("type").GetString() == "project")
                 .Select(entry => entry.Name.Split('/')[0]).ToArray());
@@ -40,6 +41,7 @@ public sealed class DependencyTests
         }
 
         AssertManagedAssembly(Path.Combine(AppContext.BaseDirectory, "Alpine.Ecs.dll"), []);
+        AssertManagedAssembly(Path.Combine(AppContext.BaseDirectory, "Alpine.Scenes.dll"), []);
     }
 
     [TestMethod]

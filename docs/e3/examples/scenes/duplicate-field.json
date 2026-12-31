@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "projectId": "90000000-0000-4000-8000-000000000001",
+  "assetId": "d0444a8f-001a-4b23-adea-57d313154054",
+  "objects": [
+    {
+      "id": "bedc2f80-e638-4efb-abc7-c4978b901caa",
+      "name": "Broken hinge",
+      "parent": null,
+      "components": [
+        {
+          "slotId": "c0000000-0000-4000-8000-000000000004",
+          "type": "gallery.hinge",
+          "version": 1,
+          "required": true,
+          "fields": {"1":[0,1,0],"2":90,"\u0032":20}
+        }
+      ]
+    }
+  ]
+}
