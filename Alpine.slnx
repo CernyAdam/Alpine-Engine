@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Alpine.Core/Alpine.Core.csproj" />
     <Project Path="src/Alpine.Desktop/Alpine.Desktop.csproj" />
+    <Project Path="src/Alpine.Ecs/Alpine.Ecs.csproj" />
     <Project Path="src/Alpine.Headless/Alpine.Headless.csproj" />
     <Project Path="src/Alpine.Platform.Sdl/Alpine.Platform.Sdl.csproj" />
     <Project Path="src/Alpine.Runtime/Alpine.Runtime.csproj" />

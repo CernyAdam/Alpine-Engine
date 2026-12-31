@@ -22,8 +22,14 @@ public sealed class DependencyTests
         var targets = GetRuntimeTarget(manifest);
 
         AssertDependencies(targets, "Alpine.Core");
+        AssertDependencies(targets, "Alpine.Ecs");
         AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core");
         AssertDependencies(targets, "Alpine.Headless", "Alpine.Runtime");
+        CollectionAssert.AreEquivalent(
+            new[] { "Alpine.Tests", "Alpine.Core", "Alpine.Ecs", "Alpine.Runtime", "Alpine.Headless" },
+            manifest.RootElement.GetProperty("libraries").EnumerateObject()
+                .Where(entry => entry.Value.GetProperty("type").GetString() == "project")
+                .Select(entry => entry.Name.Split('/')[0]).ToArray());
         foreach (var target in targets.EnumerateObject())
         {
             var name = target.Name.Split('/')[0];
@@ -32,6 +38,8 @@ public sealed class DependencyTests
                 name.StartsWith("ppy.SDL3-CS", StringComparison.OrdinalIgnoreCase),
                 $"Unexpected desktop dependency {name} in the test graph.");
         }
+
+        AssertManagedAssembly(Path.Combine(AppContext.BaseDirectory, "Alpine.Ecs.dll"), []);
     }
 
     [TestMethod]
@@ -72,34 +80,37 @@ public sealed class DependencyTests
                 (extension == ".exe" && file != "Alpine.Headless.exe"), $"Unexpected native output {file}.");
         }
 
-        var frameworkDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         foreach (var path in assemblies)
+            AssertManagedAssembly(path, engineAssemblies);
+    }
+
+    private static void AssertManagedAssembly(string path, string[] allowedEngineAssemblies)
+    {
+        var frameworkDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        using var stream = File.OpenRead(path);
+        using var pe = new PEReader(stream);
+        Assert.IsTrue(pe.HasMetadata, path);
+        Assert.IsTrue((pe.PEHeaders.CorHeader!.Flags & CorFlags.ILOnly) != 0, path);
+        var metadata = pe.GetMetadataReader();
+        foreach (var handle in metadata.AssemblyReferences)
         {
-            using var stream = File.OpenRead(path);
-            using var pe = new PEReader(stream);
-            Assert.IsTrue(pe.HasMetadata, path);
-            Assert.IsTrue((pe.PEHeaders.CorHeader!.Flags & CorFlags.ILOnly) != 0, path);
-            var metadata = pe.GetMetadataReader();
-            foreach (var handle in metadata.AssemblyReferences)
-            {
-                var name = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
-                Assert.IsTrue(engineAssemblies.Contains(name) ||
-                    (!name.StartsWith("System.Drawing", StringComparison.Ordinal) &&
-                     File.Exists(Path.Combine(frameworkDirectory, name + ".dll"))),
-                    $"{Path.GetFileName(path)} references {name}.");
-            }
-            foreach (var handle in metadata.MethodDefinitions)
-            {
-                var method = metadata.GetMethodDefinition(handle);
-                Assert.IsFalse((method.Attributes & MethodAttributes.PinvokeImpl) != 0,
-                    $"{Path.GetFileName(path)} contains P/Invoke {metadata.GetString(method.Name)}.");
-            }
-            foreach (var handle in metadata.TypeReferences)
-            {
-                var type = metadata.GetTypeReference(handle);
-                Assert.IsFalse(metadata.GetString(type.Namespace) == "System.Runtime.InteropServices" &&
-                    metadata.GetString(type.Name) == "NativeLibrary", $"{Path.GetFileName(path)} loads native libraries.");
-            }
+            var name = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
+            Assert.IsTrue(allowedEngineAssemblies.Contains(name) ||
+                (!name.StartsWith("System.Drawing", StringComparison.Ordinal) &&
+                 File.Exists(Path.Combine(frameworkDirectory, name + ".dll"))),
+                $"{Path.GetFileName(path)} references {name}.");
+        }
+        foreach (var handle in metadata.MethodDefinitions)
+        {
+            var method = metadata.GetMethodDefinition(handle);
+            Assert.IsFalse((method.Attributes & MethodAttributes.PinvokeImpl) != 0,
+                $"{Path.GetFileName(path)} contains P/Invoke {metadata.GetString(method.Name)}.");
+        }
+        foreach (var handle in metadata.TypeReferences)
+        {
+            var type = metadata.GetTypeReference(handle);
+            Assert.IsFalse(metadata.GetString(type.Namespace) == "System.Runtime.InteropServices" &&
+                metadata.GetString(type.Name) == "NativeLibrary", $"{Path.GetFileName(path)} loads native libraries.");
         }
     }
 

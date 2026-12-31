@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="MSTest" />
     <ProjectReference Include="../../src/Alpine.Core/Alpine.Core.csproj" />
+    <ProjectReference Include="../../src/Alpine.Ecs/Alpine.Ecs.csproj" />
     <ProjectReference Include="../../src/Alpine.Runtime/Alpine.Runtime.csproj" />
     <ProjectReference Include="../../src/Alpine.Headless/Alpine.Headless.csproj" />
   </ItemGroup>
