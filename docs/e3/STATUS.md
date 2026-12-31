@@ -5,7 +5,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | Task | State | Evidence or blocker |
 |---|---|---|
 | E3-01 | Passed | macOS arm64, 15 focused checks and 138 Release tests passed. E1 verifier passed and Headless replay matched the reference bytes. [Contracts](contracts.md) |
-| E3-02 | Pending | A06 slot reuse and generation checks |
+| E3-02 | Passed | macOS arm64, A06 passed in Debug and Release at 16, 32 and 64 KiB. 19 focused checks in each configuration and 157 Release tests passed. [Storage contract](storage.md) |
 | E3-03 | Pending | Query caching and structural barriers |
 | E3-04 | Pending | Fixed ticks, pause, backlog and command retries |
 | E3-05 | Pending | Phase plan, parallel jobs and view leases |
@@ -84,3 +84,38 @@ Append a dated entry for each run below.
 - The version 1 contract fixture used seed 41, one caller thread, two independent worlds and zero ticks. The lifetime case created one entity in the first world and two in the second. Reversing registration preserved key order and payload bytes. The exact-version resolver rejected unknown required schemas, and the renamed CLR type decoded and rewrote the original bytes. The second world retained its values, resolved its persistent link and continued its FIFO events and random sequence after the first was disposed.
 - The display-free schema 1 gate replay matched the expected result byte for byte with seed 41 and 12 completed ticks. It recorded two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO both held. There was no divergence. The fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. Retained receipts include `artifacts/e3-01/replay.json` and `artifacts/e1-verify/dd91fdcd9d794a1fac869373e8d241b0.json`. Their digests and the baseline log digests are in `artifacts/e3-01/SHA256SUMS`, SHA-256 `6fd9053112ae4584163b0814fb445cf40958e279ff56a6e0afa9b0e64058781b`.
 - Next action is [E3-02 · Store entities in chunks and reject stale handles](prompts/02-storage.md). Verify slot reuse and generation handling in Release and Debug. Keep the production storage choice open for E3-15.
+
+### E3-02 · 2026-12-31
+
+- Started from a clean checkout at `a404bc9fb2ba3ebbc3d5ddf8195ec2ddd936135e`. Verified E3-01 there with all 15 focused contract and dependency tests passing. Tested the uncommitted E3-02 changes on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405 and .NET 10.0.16.
+- Changed `src/Alpine.Ecs/World.cs` and `Alpine.Ecs.csproj`. Added `Archetype.cs`, `ChunkLayout.cs`, `Chunk.cs`, `WorldWriter.cs` and `WorldStorageStats.cs` in the same project. Added `tests/Alpine.Tests/EcsStorageTests.cs` and [the storage contract](storage.md). `World.Writer` controls synchronous entity mutation. `World` accepts a chunk budget and exposes storage counters and cold-data copy. The prototype uses 32 KiB by default and caps retained cold data at 64 KiB per entity and 16 MiB per world. The ECS project enables unsafe code for aligned chunk access and grants test access to verify layout and generation retirement. Dependency declarations and package locks had no changes.
+- Ran the following commands from the Git root. The clean prerequisite run used the same locked restore and serial Release build, then the contract filter below. The first sandboxed prerequisite test exited 1 when VSTest could not bind localhost. The successful prerequisite test, storage tests, Release suite and E1 verifier had localhost access. The locked restore used the offline package cache with remote NuGet audit disabled.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter 'FullyQualifiedName~EcsContractTests|FullyQualifiedName~DependencyTests' -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter='FullyQualifiedName~EcsStorageTests'
+  dotnet test Alpine.slnx --configuration Debug --no-build -m:1 -nr:false --filter "$filter" \
+    --logger 'console;verbosity=detailed' --logger 'trx;LogFileName=debug-storage.trx' \
+    --results-directory artifacts/e3-02 -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$filter" \
+    --logger 'console;verbosity=detailed' --logger 'trx;LogFileName=release-storage.trx' \
+    --results-directory artifacts/e3-02 -- RunConfiguration.TreatNoTestsAsError=true
+  dotnet test Alpine.slnx --configuration Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable dotnet run --project src/Alpine.Headless --configuration Release --no-build -- --replay "$reference" --expect "$reference" > artifacts/e3-02/replay.json
+  cmp "$reference" artifacts/e3-02/replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- The successful commands exited 0. Both builds had zero warnings and errors. The storage fixture passed 19 of 19 in each configuration. The full Release suite and E1 verifier each passed 157 of 157 with zero failures or skips. All eight automated E1 checks passed, including three fresh-process replays, isolated Core package consumption and SDL 3.4.20 diagnostics. The three interactive E1 desktop modes reported `manualOptInRequired`.
+- Storage fixture version 1 used seed 41002, one caller per world and zero ticks. In Debug and Release at all three budgets, A06 destroyed index 0 at generation 1 and recreated that index at generation 2. Index 1 moved into the hole. The expired handle rejected component, identity and cold-data reads, writes, removal and destruction. The replacement and moved neighbor retained their complete hot fields, persistent and runtime references, cold bytes and persistent ID lookups. The boundary fixture held 4,096, 8,192 and 16,384 rows per empty-signature chunk, and 15, 31 and 63 rows per chunk with the 1 KiB component. Matching foreign handles, repeated destruction, terminal-generation retirement, impossible moves, cold limits and teardown passed.
+- At each budget and in both configurations, the test-only map agreed after all 2,500 operations. Each run created 318 entities, destroyed 239, reused 238 slots, reached 80 live entities and ended with 79. There was no divergence.
+- The display-free schema 1 Headless replay matched the reference bytes with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. Retained receipts include the focused TRX files under `artifacts/e3-02/`, `artifacts/e3-02/replay.json` and `artifacts/e1-verify/8f5499348f734315a56620fe2613dadb.json`. Their digests and baseline log digests are in `artifacts/e3-02/SHA256SUMS`, SHA-256 `9665940ec2130b79a0dc3f6205477354d02c7463e56eb07258446ea7ad46dd48`.
+- This E3-02 run supplies macOS evidence. Native Windows x64 storage evidence, the cross-host trial and production selection remain open for their later E3 tasks. The E1 and E2 platform gaps recorded in E3-01 remain open. Next action is [E3-03 · Cache queries and defer structural changes](prompts/03-queries.md).
