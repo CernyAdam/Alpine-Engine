@@ -8,7 +8,7 @@ internal sealed class ChunkLayout
     private readonly int[] sizes;
     private readonly int[] offsets;
 
-    internal ChunkLayout(ComponentSchema[] schemas, int budget)
+    internal ChunkLayout(ComponentSchema[] schemas, int budget, bool requireCapacity = true)
     {
         sizes = new int[checked(schemas.Length + FirstComponentColumn)];
         offsets = new int[sizes.Length];
@@ -40,12 +40,12 @@ internal sealed class ChunkLayout
                 upper = middle - 1;
         }
 
-        if (lower == 0)
+        if (lower == 0 && requireCapacity)
             throw new InvalidOperationException($"The component set cannot fit one row in a {budget}-byte chunk.");
 
         PlaceColumns(lower, alignments, budget);
         Capacity = lower;
-        RowBytes = (int)rowBytes;
+        RowBytes = lower == 0 ? 0 : (int)rowBytes;
         Alignment = alignment;
         Budget = budget;
     }

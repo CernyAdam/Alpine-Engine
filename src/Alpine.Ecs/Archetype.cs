@@ -12,6 +12,8 @@ internal sealed class Archetype(ComponentSchema[] signature, ChunkLayout layout,
     internal int ChunkCapacity => layout.Capacity;
     internal int RowBytes => layout.RowBytes;
 
+    internal Chunk GetChunk(int index) => chunks[index];
+
     internal int FindColumn(ComponentSchema schema)
     {
         // The layout reserves column zero for the slot index.

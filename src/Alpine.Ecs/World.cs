@@ -1,6 +1,6 @@
 namespace Alpine.Ecs;
 
-public sealed class World : IDisposable
+public sealed partial class World : IDisposable
 {
     public const int DefaultChunkBudget = 32 * 1024;
     public const int MaxColdBytesPerEntity = 64 * 1024;
@@ -49,77 +49,98 @@ public sealed class World : IDisposable
         ChunkBudget = chunkBudget;
         this.initialGeneration = initialGeneration;
         random = new(seed);
+        Components = new(EntityGate);
         Writer = new(this);
-        emptyArchetype = GetArchetype([]);
+        emptyArchetype = GetArchetype([]) ?? throw CannotFitRow();
     }
 
     public WorldId Id { get; } = new(Guid.NewGuid());
-    public ComponentRegistry Components { get; } = new();
+    public ComponentRegistry Components { get; }
     public WorldWriter Writer { get; }
     public int ChunkBudget { get; }
+    internal object EntityGate { get; } = new();
 
     public EntityReference Create(PersistentEntityId id) => Writer.Create(id);
 
     public void SetComponent<T>(EntityReference entity, T value) where T : unmanaged =>
         Writer.SetComponent(entity, value);
 
-    public PersistentEntityId GetPersistentId(EntityReference entity) => RequireEntity(entity).PersistentId;
+    public PersistentEntityId GetPersistentId(EntityReference entity)
+    {
+        lock (EntityGate)
+            return RequireEntity(entity).PersistentId;
+    }
 
     public bool TryResolve(PersistentEntityId id, out EntityReference entity)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
-        return references.TryGetValue(id, out entity);
+        lock (EntityGate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return references.TryGetValue(id, out entity);
+        }
     }
 
     public bool TryGetComponent<T>(EntityReference entity, out T value) where T : unmanaged
     {
-        var location = RequireEntity(entity);
-        var archetype = location.Archetype!;
-        var column = archetype.FindColumn(Components.Get<T>());
-        if (column < 0)
+        lock (EntityGate)
         {
-            value = default;
-            return false;
-        }
+            var location = RequireEntity(entity);
+            if (writing)
+                throw new InvalidOperationException("Read hot component data through the active exclusive borrow.");
 
-        value = archetype.Read<T>(location.Chunk, location.Row, column);
-        return true;
+            var archetype = location.Archetype!;
+            var column = archetype.FindColumn(Components.Get<T>());
+            if (column < 0)
+            {
+                value = default;
+                return false;
+            }
+
+            value = archetype.Read<T>(location.Chunk, location.Row, column);
+            return true;
+        }
     }
 
     /// <summary>Copies owned cold data and returns its length. An undersized destination receives no bytes.</summary>
     public bool TryCopyColdData(EntityReference entity, Span<byte> destination, out int length)
     {
-        RequireEntity(entity);
-        if (!coldData.TryGetValue(entity.Local.Index, out var buffer))
+        lock (EntityGate)
         {
-            length = 0;
-            return false;
+            RequireEntity(entity);
+            if (!coldData.TryGetValue(entity.Local.Index, out var buffer))
+            {
+                length = 0;
+                return false;
+            }
+
+            length = buffer.Length;
+            if (destination.Length < length)
+                return false;
+
+            buffer.CopyTo(destination);
+            return true;
         }
-
-        length = buffer.Length;
-        if (destination.Length < length)
-            return false;
-
-        buffer.CopyTo(destination);
-        return true;
     }
 
     /// <summary>Reports storage use, including cumulative allocations and releases after disposal.</summary>
     public WorldStorageStats GetStorageStats()
     {
-        long liveChunks = 0;
-        long capacity = 0;
-        long occupiedBytes = 0;
-        foreach (var archetype in archetypes.Values)
+        lock (EntityGate)
         {
-            liveChunks += archetype.ChunkCount;
-            capacity += (long)archetype.ChunkCount * archetype.ChunkCapacity;
-            occupiedBytes += (long)archetype.Count * archetype.RowBytes;
-        }
+            long liveChunks = 0;
+            long capacity = 0;
+            long occupiedBytes = 0;
+            foreach (var archetype in archetypes.Values)
+            {
+                liveChunks += archetype.ChunkCount;
+                capacity += (long)archetype.ChunkCount * archetype.ChunkCapacity;
+                occupiedBytes += (long)archetype.Count * archetype.RowBytes;
+            }
 
-        return new(references.Count, archetypes.Count, liveChunks, capacity, occupiedBytes,
-            liveChunks * ChunkBudget, allocator.Allocations, allocator.Releases, retiredSlots,
-            coldData.Count, coldBytes, coldAllocations, coldReleases);
+            return new(references.Count, archetypes.Count, liveChunks, capacity, occupiedBytes,
+                liveChunks * ChunkBudget, allocator.Allocations, allocator.Releases, retiredSlots,
+                coldData.Count, coldBytes, coldAllocations, coldReleases);
+        }
     }
 
     internal EntityReference CreateEntity(PersistentEntityId id)
@@ -153,33 +174,50 @@ public sealed class World : IDisposable
 
         var reference = new EntityReference(Id, new(index, generation));
         references.Add(id, reference);
+        entitiesCreated++;
         return reference;
     }
 
     internal void WriteComponent<T>(EntityReference entity, T value) where T : unmanaged
     {
         var location = RequireEntity(entity);
-        var schema = Components.Get<T>();
+        if (!TryWriteComponent(entity, location, Components.Get<T>(), value))
+            throw CannotFitRow();
+    }
+
+    private bool TryWriteComponent<T>(EntityReference entity, Location location, ComponentSchema schema, T value)
+        where T : unmanaged
+    {
         var column = location.Archetype!.FindColumn(schema);
         if (column < 0)
         {
             var destination = GetTransition(location.Archetype, schema, add: true);
+            if (destination is null)
+                return false;
+
             location = Move(entity.Local.Index, location, destination);
             column = destination.FindColumn(schema);
+            componentAdds++;
         }
 
         location.Archetype!.Write(location.Chunk, location.Row, column, value);
+        return true;
     }
 
     internal bool RemoveComponent<T>(EntityReference entity) where T : unmanaged
     {
         var location = RequireEntity(entity);
-        var schema = Components.Get<T>();
+        return RemoveComponent(entity, location, Components.Get<T>());
+    }
+
+    private bool RemoveComponent(EntityReference entity, Location location, ComponentSchema schema)
+    {
         if (location.Archetype!.FindColumn(schema) < 0)
             return false;
 
-        var destination = GetTransition(location.Archetype, schema, add: false);
+        var destination = GetTransition(location.Archetype, schema, add: false) ?? throw CannotFitRow();
         Move(entity.Local.Index, location, destination);
+        componentRemoves++;
         return true;
     }
 
@@ -205,6 +243,8 @@ public sealed class World : IDisposable
             locations[index] = new(location.Generation + 1, null, 0, 0, default);
             reusableSlots.Push(index);
         }
+
+        entitiesDestroyed++;
     }
 
     internal void WriteColdData(EntityReference entity, ReadOnlySpan<byte> data)
@@ -271,50 +311,69 @@ public sealed class World : IDisposable
 
     public void Dispose()
     {
-        if (disposed)
-            return;
+        lock (EntityGate)
+        {
+            if (disposed)
+                return;
 
-        disposed = true;
-        Components.Close();
-        foreach (var archetype in archetypes.Values)
-            archetype.ReleaseChunks();
+            RequireUnborrowed();
+            disposed = true;
+            ClosePendingBuffers(cancel: true);
+            Components.Close();
+            foreach (var archetype in archetypes.Values)
+                archetype.ReleaseChunks();
 
-        archetypes.Clear();
-        locations.Clear();
-        reusableSlots.Clear();
-        retiredSlots = 0;
-        references.Clear();
-        coldReleases += coldData.Count;
-        coldData.Clear();
-        coldBytes = 0;
-        resources.Clear();
-        events.Clear();
+            queries.Clear();
+            archetypes.Clear();
+            locations.Clear();
+            reusableSlots.Clear();
+            retiredSlots = 0;
+            references.Clear();
+            coldReleases += coldData.Count;
+            coldData.Clear();
+            coldBytes = 0;
+            resources.Clear();
+            events.Clear();
+        }
     }
 
     private Location RequireEntity(EntityReference entity)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (entity.World == Id && (uint)entity.Local.Index < (uint)locations.Count)
-        {
-            var location = locations[entity.Local.Index];
-            if (location.Archetype is not null && location.Generation == entity.Local.Generation)
-                return location;
-        }
+        if (TryFindLocation(entity, out var location))
+            return location;
 
         throw new ArgumentException("The reference does not identify a live entity in this world.", nameof(entity));
     }
 
-    private Archetype GetArchetype(ComponentSchema[] signature)
+    private bool TryFindLocation(EntityReference entity, out Location location)
+    {
+        if (entity.World == Id && (uint)entity.Local.Index < (uint)locations.Count)
+        {
+            location = locations[entity.Local.Index];
+            if (location.Archetype is not null && location.Generation == entity.Local.Generation)
+                return true;
+        }
+
+        location = default;
+        return false;
+    }
+
+    private Archetype? GetArchetype(ComponentSchema[] signature)
     {
         if (archetypes.TryGetValue(signature, out var archetype))
             return archetype;
 
-        archetype = new(signature, new ChunkLayout(signature, ChunkBudget), allocator);
+        var layout = new ChunkLayout(signature, ChunkBudget, requireCapacity: false);
+        if (layout.Capacity == 0)
+            return null;
+
+        archetype = new(signature, layout, allocator);
         archetypes.Add(signature, archetype);
         return archetype;
     }
 
-    private Archetype GetTransition(Archetype source, ComponentSchema schema, bool add)
+    private Archetype? GetTransition(Archetype source, ComponentSchema schema, bool add)
     {
         if (source.Transitions.TryGetValue(schema, out var destination))
             return destination;
@@ -323,9 +382,13 @@ public sealed class World : IDisposable
             ? source.Signature.Append(schema).OrderBy(item => item.Key, StringComparer.Ordinal).ToArray()
             : source.Signature.Where(item => item != schema).ToArray();
         destination = GetArchetype(signature);
-        source.Transitions.Add(schema, destination);
+        if (destination is not null)
+            source.Transitions.Add(schema, destination);
         return destination;
     }
+
+    private InvalidOperationException CannotFitRow() =>
+        new($"The component set cannot fit one row in a {ChunkBudget}-byte chunk.");
 
     private Location Move(int index, Location source, Archetype destination)
     {

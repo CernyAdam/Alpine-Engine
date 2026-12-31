@@ -7,15 +7,49 @@ public sealed class WorldWriter
 
     internal WorldWriter(World world) => this.world = world;
 
-    public EntityReference Create(PersistentEntityId id) => world.CreateEntity(id);
+    public EntityReference Create(PersistentEntityId id)
+    {
+        lock (world.EntityGate)
+        {
+            world.RequireUnborrowed();
+            return world.CreateEntity(id);
+        }
+    }
 
-    public void SetComponent<T>(EntityReference entity, T value) where T : unmanaged =>
-        world.WriteComponent(entity, value);
+    public void SetComponent<T>(EntityReference entity, T value) where T : unmanaged
+    {
+        lock (world.EntityGate)
+        {
+            world.RequireUnborrowed();
+            world.WriteComponent(entity, value);
+        }
+    }
 
-    public bool RemoveComponent<T>(EntityReference entity) where T : unmanaged => world.RemoveComponent<T>(entity);
+    public bool RemoveComponent<T>(EntityReference entity) where T : unmanaged
+    {
+        lock (world.EntityGate)
+        {
+            world.RequireUnborrowed();
+            return world.RemoveComponent<T>(entity);
+        }
+    }
 
-    public void Destroy(EntityReference entity) => world.DestroyEntity(entity);
+    public void Destroy(EntityReference entity)
+    {
+        lock (world.EntityGate)
+        {
+            world.RequireUnborrowed();
+            world.DestroyEntity(entity);
+        }
+    }
 
     /// <summary>Copies an entity's cold data into world ownership. An empty value releases it.</summary>
-    public void SetColdData(EntityReference entity, ReadOnlySpan<byte> data) => world.WriteColdData(entity, data);
+    public void SetColdData(EntityReference entity, ReadOnlySpan<byte> data)
+    {
+        lock (world.EntityGate)
+        {
+            world.RequireUnborrowed();
+            world.WriteColdData(entity, data);
+        }
+    }
 }
