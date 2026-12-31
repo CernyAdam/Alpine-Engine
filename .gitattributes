@@ -4,3 +4,6 @@
 # A03 verifies the E2-08 source and sidecar byte digests on both native hosts.
 content/fixtures/chair/chair.glb binary
 content/fixtures/chair/chair.asset.json text eol=lf
+
+# A08 loads this checkpoint byte for byte on both targets.
+docs/e3/examples/checkpoints/*.alpine binary

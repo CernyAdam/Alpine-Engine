@@ -5,13 +5,14 @@ using Alpine.Ecs;
 namespace Alpine.Runtime;
 
 /// <summary>Owns one world and drives its committed ticks on the construction thread.</summary>
-public sealed class WorldSession : IDisposable
+public sealed partial class WorldSession : IDisposable
 {
     private readonly object ingress = new();
     private readonly int ownerThread = Environment.CurrentManagedThreadId;
     private readonly World world;
     private readonly IWorldSimulation simulation;
     private readonly RuntimeHost host;
+    private readonly TimeProvider? timeSource;
     private readonly Action<long> executeTick;
     private readonly WorldViewRing<WorldViewSample> views;
     private readonly Dictionary<string, WorldSystem> systems = new(StringComparer.Ordinal);
@@ -45,6 +46,7 @@ public sealed class WorldSession : IDisposable
         params IRuntimeService[] services)
     {
         views = new(ingress);
+        this.timeSource = timeSource;
         this.world = world ?? throw new ArgumentNullException(nameof(world));
         this.simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
         Options = options ?? new();
@@ -124,17 +126,22 @@ public sealed class WorldSession : IDisposable
     public bool Start(CancellationToken lifetime = default)
     {
         RequireBoundary();
-        if (State == RuntimeHostState.Created && systems.Count != 0)
-        {
-            var plan = new WorldSchedulePlan(world, systems.Values);
-            scheduler = new(world, plan, Options.MaxWorkers);
-            PlannedBatches = plan.Trace;
-        }
+        PrepareSchedule();
 
         var started = host.Start(lifetime);
         lock (ingress)
             accepting = started;
         return started;
+    }
+
+    private void PrepareSchedule()
+    {
+        if (State != RuntimeHostState.Created || scheduler is not null || systems.Count == 0)
+            return;
+
+        var plan = new WorldSchedulePlan(world, systems.Values);
+        scheduler = new(world, plan, Options.MaxWorkers);
+        PlannedBatches = plan.Trace;
     }
 
     public SessionAdvanceResult Step(int maximumTicks, CancellationToken stop = default)

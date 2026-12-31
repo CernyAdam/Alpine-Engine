@@ -13,7 +13,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-07 | Passed | macOS arm64, all five full-day runs matched across 288 ticks and one or three active workers. The wrong-winner control exited 4 at the first event. 202 Release tests and all eight automated E1 checks passed. [A07 fixture and commands](day.md) |
 | E3-08 | Passed | macOS arm64, 36 focused checks per configuration, 223 Release tests and all eight automated E1 checks passed. Scene bytes matched under en-US and fr-FR. [Scene format and fixture](scenes.md) |
 | E3-09 | Passed | macOS arm64, 60 focused checks in Debug and Release, 234 Release tests and all eight automated E1 checks passed. The fixture retired 25 presentation revisions with zero outstanding ownership and preserved 26 independent simulation ticks. Scene GPU comparison remains open. [Activation contract and fixture](activation.md) |
-| E3-10 | Pending | A08 changed chunk layout and checkpoint continuation |
+| E3-10 | Passed | macOS arm64, A08 passed at 16 → 64 KiB and 64 → 16 KiB. All 16 focused checks passed in Debug and Release, 250 Release tests passed and the mid-day continuation matched all 181 remaining entries. [Checkpoint and portable fixture](checkpoint.md) |
 | E3-11 | Pending | Headless and desktop moving carriers on the E2 hillside |
 | E3-12 | Pending | Arch and owned store trial harness and baseline dataset |
 | E3-13 | Pending | Automated verification and evidence collection |
@@ -438,3 +438,52 @@ Append a dated entry for each run below.
 - The lifecycle fixture stopped an interrupted load after acquiring a CPU reservation, released the staged owners, and kept the previous scene. Missing-asset and canceled-publication controls also retained the current view. An in-flight callback observed cancellation and joined. A held lease kept its CPU data through retirement, and a delayed callback carrying the previous revision was rejected. Across 25 presentation revisions at 32 KiB and one simulation owner, all 50 CPU leases were released. Each retirement reported zero entities, chunks, links, assets, jobs and leases. The independent simulation used seed 41009 and retained its entity while reaching tick 26. The pose and reference comparisons showed no divergence.
 - The display-free schema 1 Gate replay matched the reference bytes with seed 41, 12 ticks, two committed events, one duplicate, five initial tokens, four admitted and one waiting. Conservation and FIFO held. The fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`. Retained receipts include `artifacts/e3-09/prerequisite-e3-08.trx`, `artifacts/e3-09/release-all.trx`, `artifacts/e3-09/replay.json` and `artifacts/e1-verify/1d4d706d40c24ad0a4746e24e2c7271d.json`. Their digests and the baseline log digests are in `artifacts/e3-09/SHA256SUMS`, SHA-256 `86ff81b0fed73364c0fc1be4827b0a076ccf6e5371642fee08c85d000b259486`.
 - Scene-based CPU, picking and native GPU pose comparison and Windows x64 verification remain open. The existing E1 and E2 native gaps, editor commands and E4 acceptance remain open. Next action is [E3-10 · Reload a checkpoint into a different chunk layout](prompts/10-checkpoint.md) using the public session and scene fixture.
+
+### E3-10 · 2026-12-31
+
+- Started from clean revision `46b5f01d1779277ab31e0b9a94dc89cef495381a`. Tested the local E3-10 changes on macOS 27.3.1 (26C91), native arm64 OS and process, SDK 10.0.405 and .NET 10.0.16. Verified E3-09 before editing with a locked restore, a Release build and all 60 scene activation, scene document, query, scheduler, projection and dependency tests.
+- Added the binary envelope, typed component codecs, domain binding and public checkpoint methods in `src/Alpine.Runtime/Checkpoint/`. Updated `WorldSession.cs`, `RuntimeHost.cs`, `RuntimeDiagnostics.cs`, `FixedStepClock.cs` and `RouteGraph.cs` for staged startup, exact restored clock fractions, separate diagnostics and graph cache reconstruction. Added `src/Alpine.Ecs/World.Checkpoint.cs` and updated `World.cs` for stable ID allocation, cursor capture and entity visitation. Extracted the existing PNG CRC into `src/Alpine.Core/Crc32.cs` for reuse by the checkpoint and `src/Alpine.Desktop/TrianglePixels.cs`.
+- Added `src/Alpine.Headless/Day/DayCheckpoint.cs` and updated `DayFixture.cs` with a binary domain binding and a scheduled ledger inspection. Updated the ECS, Runtime and Headless project files for internal access. Added `DayCheckpointTests.cs`, `SceneCheckpointTests.cs` and `WorldCheckpointTests.cs`, reused the activated scene in `SceneActivationTests.cs` and copied the [portable fixture](examples/checkpoints/a08-conformance-v1.alpine) through the test project. Marked checkpoint fixtures as binary in `.gitattributes` and added the [A08 run guide](checkpoint.md). Project dependency edges and NuGet locks were unchanged.
+- Ran the following commands at the Git root. The first sandboxed prerequisite test exited 1 when VSTest could not bind localhost. The successful test runs and foundation verifier used localhost access. The locked restores used the offline package cache with remote NuGet audit disabled. The fixture generation and platform-neutral A08 commands are in the [run guide](checkpoint.md#reproduce).
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  prerequisite='FullyQualifiedName~SceneActivationTests|FullyQualifiedName~SceneDocumentTests|FullyQualifiedName~EcsQueryTests|FullyQualifiedName~WorldSchedulerTests|FullyQualifiedName~CubeProjectionTests|FullyQualifiedName~DependencyTests'
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false --filter "$prerequisite" \
+    --logger 'trx;LogFileName=prerequisite-e3-09.trx' --results-directory artifacts/e3-10 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+
+  # Repeat the locked restore and Release build above for E3-10.
+  dotnet build Alpine.slnx --configuration Debug --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  filter='FullyQualifiedName~DayCheckpointTests|FullyQualifiedName~SceneCheckpointTests|FullyQualifiedName~WorldCheckpointTests'
+  for configuration in Debug Release; do
+    receipt=$(printf '%s' "$configuration" | tr '[:upper:]' '[:lower:]')-focused
+    dotnet test Alpine.slnx --configuration "$configuration" --no-build -m:1 -nr:false --filter "$filter" \
+      --logger 'console;verbosity=detailed' --logger "trx;LogFileName=$receipt.trx" \
+      --results-directory artifacts/e3-10 -- RunConfiguration.TreatNoTestsAsError=true
+  done
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=release-all.trx' \
+    --results-directory artifacts/e3-10 -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-10/replay.json
+  cmp "$reference" artifacts/e3-10/replay.json
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- The successful commands exited 0. Both builds reported zero warnings and errors. The focused run passed 16 of 16 in each configuration and the full Release suite passed 250 of 250 with zero failures or skips. The E1 verifier passed all eight automated checks, including independent Core package consumption and three fresh-process replays. The three interactive E1 checks reported `manualOptInRequired`. Gate replay matched the existing schema 1 reference bytes with seed 41, 12 ticks, two committed events and one duplicate. The fingerprint is `394b269be44158959cfcc67d432fbde345075b2fcd14bd305a790e690925b93d`. The replay SHA-256 is `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7`.
+- Conformance saved at tick 11 with world seed 41007, after the duplicate submission for tick 10. Serial 16 → 64 KiB and reversed two-worker 64 → 16 KiB both ended at tick 20 with agents 10, 20 and 30 in seats 1, 2 and 3, agent 40 waiting and one committed event with departure ID 9001 and sequence 1. The repeated command after load returned Duplicate. The held tick-11 view stayed readable after swap. The 2,734-byte portable fixture reopened without prior ingress. Its SHA-256 is `29d96fcdd51cf90694a518932158bbd830660c3a3cbe961d53a264b5a9685bca`.
+- The full day used seed 41007 and arrival seed 7007. At tick 144 there were 180 committed entries, 468 pending commands and one pending ledger inspection. The 16 → 64 KiB restore reversed allocation and used three decision workers, with staging order 2, 1, 0 at tick 145. Inspection 81001 committed at tick 145. All 181 remaining entries, all remaining per-tick digests and the exact tick-288 state matched the uninterrupted run. The domain journal and final state also matched the original E3-07 day. Final totals were 582 parties, 653 boarded people and 6,813 credits. There was no divergence.
+- The E3-09 scene test used seed 41010, 12 activated nodes, six exact slot links, 900 filler rows and an empty entity. At both chunk budgets all tested fields, links, empty values and derived poses agreed by ID. The 16 KiB archetype held 178 rows and occupied six chunks. At 64 KiB it held 712 rows and occupied two chunks. The first filler moved from (chunk, row) (0, 12) to (1, 199) on 16 → 64 KiB and from (0, 12) to (5, 21) on 64 → 16 KiB. All 900 filler rows changed placement in each direction.
+- The two named pauses preserved 3/7 of a tick and a motion remainder of 331/1,000. Resuming on a different monotonic frequency produced one tick with 1/35 remaining. The next persistent ID, next legacy random value and next scheduler draw all agreed. The v1 hinge migrated to π/2 radians. Truncation, CRC corruption, duplicate IDs, bad links, bad directory offsets and newer required versions preserved the active session and input bytes. A temporary save with invalid domain state preserved the previous published bytes.
+- Retained receipts include `artifacts/e3-10/prerequisite-e3-09.trx`, `artifacts/e3-10/debug-focused.trx`, `artifacts/e3-10/release-focused.trx`, `artifacts/e3-10/release-all.trx` and `artifacts/e1-verify/bdd36ca3f9e742f59414bcf83b0468e0.json`. The verified digest manifest `artifacts/e3-10/SHA256SUMS` has SHA-256 `1f8eec1ce534cab1ae5ef807b1f03d506738becbba76741b2a35de0160362978`.
+- Open checks are native Windows x64 file replacement and checkpoint parity, both production-store A08 runs in E3-16, the editor-launched conformance leg, scene GPU comparison and the E1 and E2 native gaps. Full interrupted-save and backup recovery are deferred to E7. Next action is [E3-11 · Move carriers across the E2 hillside](prompts/11-carriers.md).

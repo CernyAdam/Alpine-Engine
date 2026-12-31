@@ -6,12 +6,13 @@ using Alpine.Runtime;
 
 namespace Alpine.Headless;
 
-internal sealed class DayFixture : IWorldSimulation
+internal sealed partial class DayFixture : IWorldSimulation
 {
     internal const int EventKind = 1;
+    internal const int InspectLedgerEventKind = 2;
     private const int Destination = 4;
     private readonly DayInput input;
-    private readonly RouteGraph graph = new();
+    private RouteGraph graph = new();
     private readonly Dictionary<RouteEdgeId, int> liftStations;
     private readonly SortedDictionary<int, DayStation> stations = [];
     private readonly Dictionary<int, DayPartyInput> entrants = [];
@@ -24,14 +25,21 @@ internal sealed class DayFixture : IWorldSimulation
     private long issued;
     private int people;
 
-    internal DayFixture(DayInput input, World world, bool reverse)
+    private static readonly ComponentSchema<DayParty> PartySchema = new(
+        "fixture.day.party", DayScenario.Version, "E3-07", 40, 4, [],
+        json => json.Deserialize<DayParty>(DayScenario.Json),
+        (writer, value) => JsonSerializer.Serialize(writer, value, DayScenario.Json));
+
+    private DayFixture(DayInput input)
     {
         this.input = input;
         liftStations = input.Edges.Where(edge => edge.To == Destination)
             .ToDictionary(edge => new RouteEdgeId(edge.Id), edge => edge.From);
-        world.Components.Register(new ComponentSchema<DayParty>("fixture.day.party", DayScenario.Version, "E3-07",
-            40, 4, [], json => json.Deserialize<DayParty>(DayScenario.Json),
-            (writer, value) => JsonSerializer.Serialize(writer, value, DayScenario.Json)));
+    }
+
+    internal DayFixture(DayInput input, World world, bool reverse) : this(input)
+    {
+        world.Components.Register(PartySchema);
 
         if (input.Scenario != "conformance")
         {
@@ -110,8 +118,20 @@ internal sealed class DayFixture : IWorldSimulation
         return true;
     }
 
-    public void ApplyEvent(World world, in ScheduledEvent scheduledEvent) =>
-        throw new InvalidOperationException("The day fixture uses command ingress.");
+    public void ApplyEvent(World world, in ScheduledEvent scheduledEvent)
+    {
+        if (scheduledEvent.Kind != InspectLedgerEventKind || !scheduledEvent.Payload.IsEmpty)
+            throw new InvalidOperationException("Unknown day inspection event.");
+
+        var wallets = entrants.Keys.Sum(id =>
+        {
+            if (!world.TryResolve(Subject(id), out var entity) || !world.TryGetComponent(entity, out DayParty party))
+                throw new InvalidOperationException($"Ledger inspection lost party {id}.");
+            return (long)party.Balance;
+        });
+        if (wallets + stations.Values.Sum(station => station.Balance) != issued)
+            throw new InvalidOperationException("Scheduled ledger inspection found an imbalance.");
+    }
 
     public void AdvanceTick(World world, in WorldTick tick) { }
 
@@ -278,6 +298,16 @@ internal sealed class DayFixture : IWorldSimulation
         var tick = work.Tick.Number;
         var ordered = parties.OrderBy(party => party.Id).ToArray();
 
+        ValidateParties(tick, ordered);
+        var state = Capture(tick, ordered);
+        States.Add(state);
+
+        if (state.Checkpoint is { } checkpoint)
+            work.WriteViewItem(default, Payload(checkpoint).AsSpan());
+    }
+
+    private void ValidateParties(long tick, DayParty[] ordered)
+    {
         Require(ordered.Length == entrants.Count && ordered.Sum(party => party.Size) == people &&
             ordered.DistinctBy(party => party.Id).Count() == entrants.Count &&
             ordered.Count(party => party.Dispatch != 0) == boarded.Count,
@@ -296,11 +326,6 @@ internal sealed class DayFixture : IWorldSimulation
 
         Require(ordered.Sum(party => (long)party.Balance) + stations.Values.Sum(station => station.Balance) == issued,
             tick, 0, 0, "currency conservation failed");
-        var state = Capture(tick, ordered);
-        States.Add(state);
-
-        if (state.Checkpoint is { } checkpoint)
-            work.WriteViewItem(default, Payload(checkpoint).AsSpan());
     }
 
     private DayTick Capture(long tick, DayParty[] parties)

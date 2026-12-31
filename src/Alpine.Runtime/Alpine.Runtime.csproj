@@ -4,4 +4,8 @@
     <ProjectReference Include="../Alpine.Ecs/Alpine.Ecs.csproj" />
     <ProjectReference Include="../Alpine.Scenes/Alpine.Scenes.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Alpine.Headless" />
+    <InternalsVisibleTo Include="Alpine.Tests" />
+  </ItemGroup>
 </Project>

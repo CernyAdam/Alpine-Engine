@@ -11,7 +11,8 @@ public sealed class FixedStepClock
 {
     private readonly TimeProvider timeSource;
     private readonly long frequency;
-    private readonly Int128 unitsPerTick;
+    private Int128 unitsPerTick;
+    private Int128 wallUnitMultiplier = 1;
     private readonly int ticksPerSecond;
     private readonly TimeScale scale;
     private readonly int maxTicksPerFrame;
@@ -66,6 +67,29 @@ public sealed class FixedStepClock
         return new(OutstandingTicks, remainder / divisor, unitsPerTick / divisor, throttled);
     }
 
+    internal void RestoreState(FixedStepState state)
+    {
+        if (state.OutstandingTicks < 0 || state.FractionDenominator <= 0 ||
+            state.FractionNumerator < 0 || state.FractionNumerator >= state.FractionDenominator ||
+            (state.Throttled && (backpressure is null || scale.Numerator <= scale.Denominator)))
+            throw new InvalidDataException("Invalid checkpoint clock state.");
+
+        var nativeUnits = (Int128)frequency * scale.Denominator;
+        var denominator = (System.Numerics.BigInteger)state.FractionDenominator;
+        var common = System.Numerics.BigInteger.GreatestCommonDivisor(nativeUnits, denominator);
+        wallUnitMultiplier = checked((Int128)(denominator / common));
+        unitsPerTick = checked(nativeUnits * wallUnitMultiplier);
+        pendingUnits = checked(state.OutstandingTicks * unitsPerTick +
+            state.FractionNumerator * (unitsPerTick / state.FractionDenominator));
+        throttled = state.Throttled;
+    }
+
+    internal IDisposable RestorePause()
+    {
+        pauseCount = checked(pauseCount + 1);
+        return new PauseLease(this);
+    }
+
     public void RebaseWallTime() => lastTimestamp = timeSource.GetTimestamp();
 
     public IDisposable Pause()
@@ -101,7 +125,7 @@ public sealed class FixedStepClock
         if (elapsed < 0)
             throw new InvalidOperationException("The monotonic timestamp moved backwards.");
 
-        pendingUnits = checked(pendingUnits + elapsed * ticksPerSecond * AccrualNumerator);
+        pendingUnits = checked(pendingUnits + elapsed * ticksPerSecond * AccrualNumerator * wallUnitMultiplier);
         if (backpressure is { } limits && scale.Numerator > scale.Denominator &&
             OutstandingTicks >= limits.ThrottleAtTicks)
             throttled = true;

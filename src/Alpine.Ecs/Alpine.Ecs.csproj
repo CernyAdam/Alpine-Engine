@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Alpine.Tests" />
+    <InternalsVisibleTo Include="Alpine.Runtime" />
   </ItemGroup>
 </Project>

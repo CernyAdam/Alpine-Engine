@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Alpine.Core;
 using Alpine.Platform.Sdl;
 
 namespace Alpine.Desktop;
@@ -129,20 +130,9 @@ internal static class TrianglePixels
         output.Write(word);
         output.Write(type);
         output.Write(data);
-        var crc = UpdateCrc(UpdateCrc(uint.MaxValue, type), data);
+        var crc = Crc32.Update(Crc32.Update(uint.MaxValue, type), data);
         BinaryPrimitives.WriteUInt32BigEndian(word, ~crc);
         output.Write(word);
-    }
-
-    private static uint UpdateCrc(uint crc, ReadOnlySpan<byte> data)
-    {
-        foreach (var value in data)
-        {
-            crc ^= value;
-            for (var bit = 0; bit < 8; bit++)
-                crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0u : 0xedb88320u);
-        }
-        return crc;
     }
 }
 

@@ -25,10 +25,49 @@ public sealed class RouteGraph
     /// <summary>Replaces the graph at a new tick. Invalid input leaves the published snapshot intact.</summary>
     public bool TryPublish(long tick, IEnumerable<RouteNodeId> nodes, IEnumerable<RouteEdge> edges, out string? error)
     {
+        if (!TryValidate(nodes, edges, out var nodeIds, out var graphEdges, out error))
+            return false;
+
+        lock (publication)
+        {
+            if (tick <= current.Tick)
+            {
+                error = $"Publication tick {tick} must follow tick {current.Tick}.";
+                return false;
+            }
+
+            var snapshot = new RouteGraphSnapshot(checked(current.Revision + 1), tick,
+                [.. nodeIds.Order()], [.. graphEdges.OrderBy(edge => edge.Id.Value)]);
+            Volatile.Write(ref current, snapshot);
+        }
+        error = null;
+        return true;
+    }
+
+    internal static RouteGraph Restore(long revision, long tick, IEnumerable<RouteNodeId> nodes,
+        IEnumerable<RouteEdge> edges)
+    {
+        if (revision < 0 || tick < revision || (revision == 0) != (tick == 0))
+            throw new InvalidDataException("Invalid checkpoint graph revision.");
+        if (!TryValidate(nodes, edges, out var nodeIds, out var graphEdges, out var error))
+            throw new InvalidDataException(error);
+        if (revision == 0 && (nodeIds.Count != 0 || graphEdges.Count != 0))
+            throw new InvalidDataException("An unpublished graph must be empty.");
+        return new RouteGraph
+        {
+            current = new RouteGraphSnapshot(revision, tick,
+                [.. nodeIds.Order()], [.. graphEdges.OrderBy(edge => edge.Id.Value)])
+        };
+    }
+
+    private static bool TryValidate(IEnumerable<RouteNodeId> nodes, IEnumerable<RouteEdge> edges,
+        out HashSet<RouteNodeId> nodeIds, out List<RouteEdge> graphEdges, out string? error)
+    {
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(edges);
 
-        var nodeIds = new HashSet<RouteNodeId>();
+        nodeIds = [];
+        graphEdges = [];
         foreach (var node in nodes)
         {
             if (node.Value <= 0 || !nodeIds.Add(node))
@@ -39,7 +78,6 @@ public sealed class RouteGraph
         }
 
         var edgeIds = new HashSet<RouteEdgeId>();
-        var graphEdges = new List<RouteEdge>();
         foreach (var edge in edges)
         {
             if (edge.Id.Value <= 0 || !edgeIds.Add(edge.Id))
@@ -55,18 +93,6 @@ public sealed class RouteGraph
             graphEdges.Add(edge);
         }
 
-        lock (publication)
-        {
-            if (tick <= current.Tick)
-            {
-                error = $"Publication tick {tick} must follow tick {current.Tick}.";
-                return false;
-            }
-
-            var snapshot = new RouteGraphSnapshot(checked(current.Revision + 1), tick,
-                [.. nodeIds.Order()], [.. graphEdges.OrderBy(edge => edge.Id.Value)]);
-            Volatile.Write(ref current, snapshot);
-        }
         error = null;
         return true;
     }

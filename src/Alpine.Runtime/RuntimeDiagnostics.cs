@@ -69,6 +69,9 @@ public sealed class RuntimeDiagnostics
 
     public IReadOnlyList<RuntimeDiagnostic> GetHistory() => history.ToArray();
 
+    internal RuntimeDiagnostics Fork(bool publish) =>
+        new(host, publish ? historyCapacity : 1, publish ? sink : null);
+
     internal void Record(
         DiagnosticEvent eventId,
         DiagnosticSubsystem subsystem = DiagnosticSubsystem.Lifecycle,

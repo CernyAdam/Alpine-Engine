@@ -28,6 +28,8 @@ public sealed partial class World : IDisposable
     private readonly ChunkAllocator allocator = new();
     private readonly Archetype emptyArchetype;
     private readonly Random random;
+    private long randomDrawCount;
+    private long persistentIdCursor;
     private readonly uint initialGeneration;
     private int retiredSlots;
     private int coldBytes;
@@ -315,7 +317,10 @@ public sealed partial class World : IDisposable
     public int NextRandom()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        return random.Next();
+        var nextCount = checked(randomDrawCount + 1);
+        var result = random.Next();
+        randomDrawCount = nextCount;
+        return result;
     }
 
     public void Dispose()

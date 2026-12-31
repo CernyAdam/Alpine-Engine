@@ -51,6 +51,8 @@
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/e3/examples/scenes/*.json" Link="scenes/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/e3/examples/checkpoints/*.alpine" Link="checkpoints/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="RecordHeadlessOutputDirectory" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">

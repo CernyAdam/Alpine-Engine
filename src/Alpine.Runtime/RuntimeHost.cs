@@ -34,6 +34,13 @@ public sealed class RuntimeHost : IDisposable
 
     private bool ShouldStop => stopRequested || cancellation.IsCancellationRequested;
 
+    internal void RestoreCompletedTicks(long tick)
+    {
+        if (State != RuntimeHostState.Created)
+            throw new InvalidOperationException("Restore the tick before starting the host.");
+        CompletedTicks = tick;
+    }
+
     public bool Start(CancellationToken cancellationToken = default)
     {
         if (State != RuntimeHostState.Created)

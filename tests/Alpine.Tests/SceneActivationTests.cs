@@ -444,6 +444,26 @@ public sealed class SceneActivationTests
         Assert.AreEqual(0, tracker.Live);
     }
 
+    internal SceneRuntime OpenCheckpointFixture(int chunkBudget, out Guid project, out Guid[] assets)
+    {
+        var fixture = Load();
+        project = fixture.Source.Project.Value;
+        assets = [fixture.Source.Asset.Value, .. fixture.Dependencies.Select(dependency => dependency.Asset.Value)];
+        var tracker = new AssetTracker();
+        using var stage = Stage(fixture, tracker.Resolve).GetAwaiter().GetResult();
+        var runtime = new SceneRuntime(chunkBudget);
+        try
+        {
+            runtime.PublishAtBarrier(stage);
+            return runtime;
+        }
+        catch
+        {
+            runtime.Dispose();
+            throw;
+        }
+    }
+
     private Task<SceneStage> Stage(Fixture fixture, SceneCpuAssetResolver resolver, CancellationToken stop = default) =>
         SceneStage.PrepareAsync(format, fixture.Source, fixture.Dependencies, PersistentId, resolver, stop);
 
