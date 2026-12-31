@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Alpine.Core/Alpine.Core.csproj" />
+    <ProjectReference Include="../Alpine.Ecs/Alpine.Ecs.csproj" />
   </ItemGroup>
 </Project>

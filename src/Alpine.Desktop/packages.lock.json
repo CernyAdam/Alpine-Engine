@@ -5,6 +5,9 @@
       "alpine.core": {
         "type": "Project"
       },
+      "alpine.ecs": {
+        "type": "Project"
+      },
       "alpine.platform.sdl": {
         "type": "Project",
         "dependencies": {
@@ -16,7 +19,8 @@
       "alpine.runtime": {
         "type": "Project",
         "dependencies": {
-          "Alpine.Core": "[0.1.0-dev.1, )"
+          "Alpine.Core": "[0.1.0-dev.1, )",
+          "Alpine.Ecs": "[0.1.0, )"
         }
       },
       "SDL3-CS": {

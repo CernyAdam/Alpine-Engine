@@ -87,12 +87,17 @@ public sealed class RuntimeHost : IDisposable
         }
     }
 
-    public int AdvanceFrame(Action<long> executeTick) => Advance(executeTick, requestedTicks: null);
+    public int AdvanceFrame(Action<long> executeTick) => AdvanceFrame(executeTick, default, out _);
 
-    public int AdvanceTicks(int count, Action<long> executeTick)
+    public int AdvanceTicks(int count, Action<long> executeTick) => AdvanceTicks(count, executeTick, default);
+
+    internal int AdvanceFrame(Action<long> executeTick, CancellationToken stop, out double wallSeconds) =>
+        Advance(executeTick, requestedTicks: null, stop, out wallSeconds);
+
+    internal int AdvanceTicks(int count, Action<long> executeTick, CancellationToken stop)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        return Advance(executeTick, count);
+        return Advance(executeTick, count, stop, out _);
     }
 
     public void Stop()
@@ -125,22 +130,23 @@ public sealed class RuntimeHost : IDisposable
 
     public void Dispose() => Stop();
 
-    private int Advance(Action<long> executeTick, int? requestedTicks)
+    private int Advance(Action<long> executeTick, int? requestedTicks, CancellationToken stop, out double wallSeconds)
     {
         ArgumentNullException.ThrowIfNull(executeTick);
         if (State != RuntimeHostState.Running || workInProgress)
             throw new InvalidOperationException("Tick execution requires a running host with no tick in progress.");
 
         workInProgress = true;
+        wallSeconds = 0;
         try
         {
-            if (ShouldStop)
+            if (ShouldStop || stop.IsCancellationRequested)
                 return 0;
 
             int budget;
             try
             {
-                budget = requestedTicks ?? Clock.BeginFrame();
+                budget = requestedTicks ?? Clock.BeginFrame(out wallSeconds);
             }
             catch (Exception)
             {
@@ -148,8 +154,14 @@ public sealed class RuntimeHost : IDisposable
                 return 0;
             }
 
+            if (requestedTicks is null && !Clock.IsPaused && Clock.BacklogLimitReached)
+            {
+                Fail(DiagnosticEvent.ClockBacklogLimitReached, DiagnosticSubsystem.Clock, tick: CompletedTicks);
+                return 0;
+            }
+
             var completed = 0;
-            while (completed < budget && !ShouldStop && !Clock.IsPaused)
+            while (completed < budget && !ShouldStop && !stop.IsCancellationRequested && !Clock.IsPaused)
             {
                 long? nextTick = null;
                 try

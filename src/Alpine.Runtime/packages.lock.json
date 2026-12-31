@@ -4,6 +4,9 @@
     "net10.0": {
       "alpine.core": {
         "type": "Project"
+      },
+      "alpine.ecs": {
+        "type": "Project"
       }
     }
   }

@@ -23,7 +23,7 @@ public sealed class DependencyTests
 
         AssertDependencies(targets, "Alpine.Core");
         AssertDependencies(targets, "Alpine.Ecs");
-        AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core");
+        AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core", "Alpine.Ecs");
         AssertDependencies(targets, "Alpine.Headless", "Alpine.Runtime");
         CollectionAssert.AreEquivalent(
             new[] { "Alpine.Tests", "Alpine.Core", "Alpine.Ecs", "Alpine.Runtime", "Alpine.Headless" },
@@ -45,15 +45,16 @@ public sealed class DependencyTests
     [TestMethod]
     public void HeadlessOutputHasOnlyManagedEngineDependencies()
     {
-        string[] engineAssemblies = ["Alpine.Headless", "Alpine.Runtime", "Alpine.Core"];
+        string[] engineAssemblies = ["Alpine.Headless", "Alpine.Runtime", "Alpine.Core", "Alpine.Ecs"];
         var directory = HeadlessOutputDirectory;
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "Alpine.Headless.deps.json")));
         var targets = GetRuntimeTarget(manifest);
         CollectionAssert.AreEquivalent(engineAssemblies,
             targets.EnumerateObject().Select(entry => entry.Name.Split('/')[0]).ToArray());
         AssertDependencies(targets, "Alpine.Headless", "Alpine.Runtime");
-        AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core");
+        AssertDependencies(targets, "Alpine.Runtime", "Alpine.Core", "Alpine.Ecs");
         AssertDependencies(targets, "Alpine.Core");
+        AssertDependencies(targets, "Alpine.Ecs");
         foreach (var target in targets.EnumerateObject())
         {
             Assert.IsFalse(target.Value.TryGetProperty("native", out _), target.Name);

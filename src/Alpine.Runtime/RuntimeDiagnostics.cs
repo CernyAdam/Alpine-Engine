@@ -10,7 +10,7 @@ public enum DiagnosticEvent
 {
     Initializing, Running, Stopping, Disposed,
     ServiceInitializationFailed, ClockInitializationFailed, ClockSamplingFailed,
-    TickFailed, ServiceDisposalFailed
+    TickFailed, ServiceDisposalFailed, ClockBacklogLimitReached
 }
 
 public sealed record RuntimeDiagnostic(
@@ -80,6 +80,8 @@ public sealed class RuntimeDiagnostics
                 "Check the monotonic time provider before starting the host.",
             DiagnosticEvent.ClockSamplingFailed =>
                 "Check the monotonic time provider and rebase after a declared interruption.",
+            DiagnosticEvent.ClockBacklogLimitReached =>
+                "The fixed-step backlog reached its stop threshold. Inspect the tick workload and frame budget.",
             DiagnosticEvent.TickFailed =>
                 "Inspect the simulation callback for the reported tick.",
             DiagnosticEvent.ServiceDisposalFailed =>
