@@ -54,7 +54,8 @@ internal static class DayWorkload
         var totals = outcome.Totals;
         return new(new(visits, result.Execution.DecisionJobs, trial.Population, outcome.Trace.Length - 1,
             totals.AcceptedCommands, totals.CommittedEvents, totals.Parties, totals.People, totals.Dispatches,
-            totals.StationBalance, totals.BlockedDispatches, totals.BoardedPeople, totals.Issued, totals.PartyBalance),
+            totals.StationBalance, totals.BlockedDispatches, totals.BoardedPeople, totals.Issued, totals.PartyBalance,
+            result.Execution.ObservedThreads, result.Execution.PeakConcurrentJobs),
             Hash(outcome), metadata, layouts);
     }
 

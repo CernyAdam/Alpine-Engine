@@ -131,6 +131,7 @@ internal static class DayReplay
 
         var execution = new DayExecution(RuntimeInfo.InformationalVersion, RuntimeInformation.FrameworkDescription,
             RuntimeInformation.RuntimeIdentifier, RuntimeInformation.ProcessArchitecture.ToString(),
+            RuntimeInformation.OSArchitecture.ToString(),
             workers, peakJobs, probe.ObservedThreads, probe.Tick, probe.StagingOrder, reverse,
             DayScenario.WallTickMilliseconds, DayScenario.MaxTicksPerFrame, frames, frameCount,
             probe.Jobs, timer.Elapsed.TotalMilliseconds);

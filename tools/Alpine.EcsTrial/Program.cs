@@ -46,7 +46,8 @@ internal static class Program
                 schema = 1, candidate = candidate.Name, trial.Workload, trial.Population, trial.Repeats, trial.Workers,
                 trial.Seed, trial.Mode, dataset = trial.Dataset.Version, evidence, timing = measurement?.Result(),
                 rid = RuntimeInformation.RuntimeIdentifier, runtime = RuntimeInformation.FrameworkDescription,
-                arch = RuntimeInformation.ProcessArchitecture.ToString(), serverGc = GCSettings.IsServerGC,
+                arch = RuntimeInformation.ProcessArchitecture.ToString(),
+                osArch = RuntimeInformation.OSArchitecture.ToString(), serverGc = GCSettings.IsServerGC,
                 gcMode = GCSettings.LatencyMode.ToString()
             }, Json));
             return 0;
@@ -147,7 +148,7 @@ internal sealed record TrialCase(Dataset Dataset, string CheckpointPath, string 
 internal sealed record Layout(string Signature, int RowsPerChunk, int Chunks, int LiveEntities, int EntityColumnBytes);
 internal sealed record Work(long Visits, long Metric, int LiveEntities, int Ticks = 0, int Commands = 0, int Events = 0,
     int Parties = 0, int People = 0, int Dispatches = 0, long Credits = 0, int BlockedDispatches = 0, int BoardedPeople = 0,
-    long Issued = 0, long PartyBalance = 0);
+    long Issued = 0, long PartyBalance = 0, int ObservedThreads = 0, int PeakConcurrentJobs = 0);
 internal sealed record Evidence(Work Work, string StateDigest, string? MetadataDigest, Layout[] Layouts,
     string? QueueDigest = null, string? PortableDigest = null);
 

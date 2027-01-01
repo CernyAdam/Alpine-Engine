@@ -16,7 +16,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-10 | Passed | macOS arm64, A08 passed at 16 → 64 KiB and 64 → 16 KiB. All 16 focused checks passed in Debug and Release, 250 Release tests passed and the mid-day continuation matched all 181 remaining entries. [Checkpoint and portable fixture](checkpoint.md) |
 | E3-11 | Passed | Headless and Apple M3 Metal agreed at all 13 markers. The save/reload preserved riders and dispatch, the stopped captures matched, and teardown retired all owners. Direct3D 12 remains open for E3-16-Win. [Run guide](carriers.md) |
 | E3-12 | Passed | Arch 2.1.0 and three owned layouts matched in 36 macOS arm64 smoke samples. All four passed A06–A08 and rejected the three invalid-result controls. The 252-test Release baseline passed. Native decision runs remain for E3-14. [Trial and dataset](TRIAL.md) |
-| E3-13 | Pending | Automated verification and evidence collection |
+| E3-13 | Passed | macOS arm64 display-free fast and production rehearsal, five full-day runs, four-candidate smoke matrix, six negative controls and all 13 preselection Metal markers. The 252-test Release baseline passed. [Verification guide](VERIFY.md) |
 | E3-14-Mac | Pending | Storage trial on osx-arm64 |
 | E3-14-Win | Pending | Storage trial on win-x64 |
 | E3-15 | Pending | Storage decision and one production implementation |
@@ -597,3 +597,73 @@ Append a dated entry for each run below.
 - The smoke runner admitted 36 isolated samples. It covered all seven workloads at 1,000 entities, the day at 40,000 and save extraction at 200,000. Buffer and query workloads used seed 41012 and one worker. Day runs used the original world seed 41007, arrival seed 7007, 288 ticks and three decision workers. The owned configurations used 16, 32 and 64 KiB budgets. Arch used its default policy with the actual capacities recorded in the trial. The day cases had 582 parties, 1,431 people, 653 boarded, 252 dispatches, 36 blocked dispatches, 360 committed events and 6,813 credits. There was no divergence in accepted samples. The 200,000-entity extraction retained identical 12,531,274-byte entity sections.
 - The [smoke record](TRIAL.md#e3-12-smoke-record) contains chunk capacities, elapsed times, working sets and the cases omitted from smoke. Per-process raw data, validated inputs and canonical results are in `artifacts/e3-12/osx-arm64/smoke-v1/`. The digest manifest `artifacts/e3-12/SHA256SUMS` covers 109 files, including the prereq and baseline TRX, gate replay, E1 summary, fallback checks, controls and sample receipts. Its SHA-256 is `35a945d76776bfd127ee2c13439cdfb57e1ede408d24e04460445f231452a1c3`.
 - Next action is [E3-13 · Automate replay, reload and benchmark checks](prompts/13-verification.md). Both native five-repeat matrices remain pending for E3-14, and E3-15 owns the storage decision. The independent E1 and E2 native platform gaps remain in their handoffs.
+
+### E3-13 · 2026-12-31
+
+- Started from clean revision `2fb318fae3cec42dc6903a8afe34c53ceb7231f8` and tested the uncommitted changes from the Alpine Engine Git root, whose path contains a space. The host was macOS 27.3.1 (26C91), Apple M3, native arm64 OS and .NET process, SDK 10.0.405, .NET 10.0.16 and Python 3.13.7. Verified E3-12 in the clean checkout with all 109 original artifact digests and a fresh locked smoke run with four candidates and 36 samples.
+- Added `tools/Alpine.E3Verify/run.py` and `checks.py` with fast, day, trial, production, native, controls and cross-host pair commands, plus `.github/workflows/e3-fast.yml` and [VERIFY.md](VERIFY.md). The verifier reuses the E2 watchdog and the E3-11 carrier comparison. Updated `tools/Alpine.EcsTrial/{run.py,Program.cs,DayWorkload.cs}` to verify receipt completeness and record measured process and scheduler facts. Added OS architecture to the A07 execution metadata in `src/Alpine.Headless/Day/{DayReplay,DayScenario}.cs`. The A08 tests in `tests/Alpine.Tests/{DayCheckpointTests,SceneCheckpointTests}.cs` now emit a portable continuation receipt and exercise the unchanged-layout rejection. Package declarations and locks were unchanged. Release Desktop and Headless inventories passed the trial dependency boundary.
+- Ran these commands from the Git root. The offline restores used existing pinned archives with remote NuGet audit disabled. VSTest and the timeout control used localhost access. The Metal run used the local graphical session. The first sandboxed attempts had restricted loopback and no SDL display. The first trial wrapper attempted to populate the default NuGet cache and was denied. The final offline runs used a package cache inside each run directory.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1 MSBUILDDISABLENODEREUSE=1
+  shasum -c artifacts/e3-12/SHA256SUMS
+  trial=tools/Alpine.EcsTrial
+  cache="$PWD/artifacts/e3-12/packages"
+  trial_run=$(mktemp -d "$PWD/artifacts/e3-13-legacy.XXXXXXXX")
+  baseline_run=$(mktemp -d "$PWD/artifacts/e3-13-baseline.XXXXXXXX")
+  NUGET_PACKAGES="$cache" dotnet restore "$trial" --locked-mode --source "$cache" \
+    --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  NUGET_PACKAGES="$cache" dotnet build "$trial" -c Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  python3 "$trial/run.py" --matrix smoke --output "$trial_run/smoke"
+
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build --logger 'trx;LogFileName=baseline.trx' \
+    --results-directory "$baseline_run" -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > "$baseline_run/gate.json"
+  cmp "$reference" "$baseline_run/gate.json"
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode \
+    --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+
+  for suite in fast day production controls; do
+    python3 tools/Alpine.E3Verify/run.py "$suite" --target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  done
+  python3 tools/Alpine.E3Verify/run.py fast --target osx-arm64 --offline-cache "$HOME/.nuget/packages" \
+    --checkpoint artifacts/e3-verify/production-347d7b2a3c864f83a17936fb5158f435/local.alpine
+  python3 tools/Alpine.E3Verify/run.py trial --matrix smoke --target osx-arm64 \
+    --offline-cache "$HOME/.nuget/packages" --offline-cache artifacts/e3-12/packages
+  python3 tools/Alpine.E3Verify/run.py native --target osx-arm64 --stage preselection \
+    --offline-cache "$HOME/.nuget/packages"
+  git diff --check
+  ```
+
+- The locked Release baseline built with zero warnings and errors. All 252 tests passed with zero failed or skipped. The E1 verifier passed its eight automated checks and marked the three manual desktop modes skipped. Its unchanged schema 1 Gate report matched reference bytes with seed 41, 12 ticks, two committed events and one duplicate. The fast suite passed 52 focused tests plus the portable replay. The full production rehearsal passed all 252 tests, the portable and local checkpoints, and the Headless carrier continuation.
+- A06 observed index 0 advance from generation 1 to 2 with the neighbor and replacement unchanged at 16, 32 and 64 KiB. A08 measured row capacities 178 → 712 and 712 → 178, occupied chunks 6 → 2 and 2 → 6, and all 900 filler rows moved in each direction while the 12 scene nodes and six persistent links matched. The tracked tick-11 save and a generated save both reached tick 20 with journal sequence 1 and dispatch 9001. The continuation state SHA-256 was `b8c50330a5d4105627144bd7529317c1249b82ad82f3f9162d5d60379e00956c`. A separate fast invocation also replayed a supplied local save.
+- A07 used world seed 41007 and arrival seed 7007. The 12-tick runs observed one and three workers and executed 12 and 36 decision jobs. All five full-day runs observed one or three workers and executed 288 or 864 jobs. They agreed through 288 ticks on 582 parties, 1,431 people, 653 boarded, 252 dispatches, 36 blocked dispatches, 360 committed events, 936 accepted commands and 6,813 credits. Party 20 won seat 3 of dispatch 100011, and tick 4 closed station 1 before rerouting party 30. The canonical full-day digest was `708c5c6d87c078de606f33cb06a8b3696caf22bcb4825df5a2579a036360d748`.
+- The isolated smoke matrix used seed 41012, owned 16, 32 and 64 KiB layouts and Arch 2.1.0. It verified 28 correctness cases, 12 trial rejection cases and 36 matched timing samples. Its full days preserved 288 ticks and three observed workers. Motion-only capacity measured 1,024, 2,048, 4,096 and 682 rows per chunk in candidate order. The direct E3-12 command also passed after the verifier changes. The general controls suite passed all six checks. Child exits were 1 for zero tests, 4 for the wrong seat winner, 1 for unchanged layout, 1 for a missing trial receipt, 124 for the timeout and 1 for a missing capture. The timeout killed the owned descendant and preserved the unrelated process.
+- The preselection carrier suite observed SDL 3.4.20 and Apple M3 Metal. Headless and Desktop agreed at all 13 markers with seed 41011. Reload changed 16 → 64 KiB and slots `[0,1,2]` to `[2,1,0]`. The largest oracle pose error was 0.00000067434956 m, and the cross-run position differences for Body and Grip were zero. The largest Grip readback error was 0.601291 px, fabric differed by at most one code value, and all window, GPU and view owners retired. The three stopped PNGs had identical normalized pixels.
+- The pair reader verified the macOS portable receipt, including its TRX, source manifest and Headless reports. Giving it the macOS receipt in the Windows slot exited 1 with `wrongPairSummary`. A successful pair requires the Windows run.
+
+| Retained receipt | Repository-relative path | SHA-256 |
+|---|---|---|
+| Baseline TRX | `artifacts/e3-13-baseline.pBP4vlia/baseline.trx` | `505d8c36e0dd4a536a6447db462bf3e269051aa1f6c9850a47ff24389140d0d1` |
+| Baseline Gate replay | `artifacts/e3-13-baseline.pBP4vlia/gate.json` | `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` |
+| E1 verifier | `artifacts/e1-verify/ad9102b5254e4aeb8cf829862358f19b.json` | `92cee3916fc0b00a64c885aba1fc8837080f02dec537acd819f9fb5ca837f204` |
+| Fast | `artifacts/e3-verify/fast-3082c3ebc9ab466c9d83adb49655ad53/summary.json` | `3878f7ca43238a5cf85f23b33773c03b0c5ad1be57da45953c51a0a56d680bb2` |
+| Full day | `artifacts/e3-verify/day-6f1ebbc11bf94bb080e90884228f5906/summary.json` | `1ac8c727cdc12b0568c8b8dd058a549f4530e8f40b3ed89578db87149e6f967f` |
+| Production rehearsal | `artifacts/e3-verify/production-d20748970e25473b821f31fc2c025d54/summary.json` | `b4001ff6f48f8248d38924522be4efc09049ed7032a294b0f18c1bd5dc5e51d1` |
+| Fast with supplied save | `artifacts/e3-verify/fast-c432c89ff5654011b21371b0771e126c/summary.json` | `317ed35bdfad071ae34d9b4298d70d0322f0470939cbbd6be34c7f654502d9b0` |
+| Trial smoke | `artifacts/e3-verify/trial-ce4c8765307d47909f29e7345a21f1c0/summary.json` | `fdc3466d6e90d83c8370fbcdfa3d4dc455137f4575f346664c325dd08441160b` |
+| Direct E3-12 smoke | `artifacts/e3-13-legacy.v7kHwbgp/smoke/summary.json` | `fac03f937d3ee06511ee42667c5fe6edc714dd46edf730b823e44af27f243dd2` |
+| Preselection Metal | `artifacts/e3-verify/native-291f510e9a784ef5ada3de20e752aee5/summary.json` | `2f5b31f388c3d275b56d0239f9cbabe5f61da596dc124ede2a548863646ff6c9` |
+| Negative controls | `artifacts/e3-verify/controls-9a4e9439ed29452693d2fcc110d89604/summary.json` | `33747e1bd97fec905c26bfadb65be122e5e9bcfa285b759197aba29aaf14e51a` |
+| Pair target rejection | `artifacts/e3-verify/pair-c541c7a5248b44669f232ed8b4d793fd/summary.json` | `0b0d3da896a30989aab1f9bb254b7a76833fc1adaddc5de46bf75ad74100c34f` |
+
+- Native Windows x64, the E3-14 decision matrices on both hosts, E3-16 final-store verification on both desktops, and the two-host replay comparison remain open. The E1 and E2 platform gaps remain in their handoffs. Next action is [E3-14 · Measure both stores on this computer](prompts/14-measure.md), using the decision matrix and host conditions described in the verification guide.

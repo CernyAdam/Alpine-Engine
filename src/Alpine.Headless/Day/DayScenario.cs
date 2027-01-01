@@ -122,7 +122,7 @@ internal sealed record DayTotals(int Parties, int People, int WaitingParties, in
     int JournalEntries, long Issued, long PartyBalance, long StationBalance, long Debits, long Credits,
     int CommittedEvents, int AcceptedCommands, int DuplicateCommands);
 internal sealed record DayOutcome(DayInput Input, DayTick[] Trace, DayTotals Totals);
-internal sealed record DayExecution(string Build, string Runtime, string Platform, string Architecture, int WorkerLimit,
+internal sealed record DayExecution(string Build, string Runtime, string Platform, string Architecture, string OsArchitecture, int WorkerLimit,
     int PeakConcurrentJobs, int ObservedThreads, long CompletionProbeTick, int[] StagingOrder, bool Reversed,
     int WallTickMilliseconds, int MaxTicksPerFrame, int[] FrameMilliseconds, int FrameCount, int DecisionJobs,
     double ElapsedMilliseconds);

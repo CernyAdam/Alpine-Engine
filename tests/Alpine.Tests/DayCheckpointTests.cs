@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Alpine.Ecs;
 using Alpine.Headless;
@@ -72,16 +73,35 @@ public sealed class DayCheckpointTests
     public void PortableFixtureContinuesWithoutPriorIngress()
     {
         var input = DayScenario.Create("conformance") with { Commands = [] };
+        var path = Environment.GetEnvironmentVariable("ALPINE_A08_FIXTURE_INPUT") ??
+            Path.Combine(AppContext.BaseDirectory, "checkpoints", "a08-conformance-v1.alpine");
+        var inputDigest = SHA256.HashData(File.ReadAllBytes(path));
         using var probe = new DecisionProbe(1, 10, false);
-        using var session = WorldSession.LoadCheckpoint(Path.Combine(AppContext.BaseDirectory, "checkpoints",
-                "a08-conformance-v1.alpine"), DayFixture.CheckpointFormat(input,
+        using var session = WorldSession.LoadCheckpoint(path, DayFixture.CheckpointFormat(input,
                 (active, fixture, _) => fixture.Register(active, probe, reverse: false)),
             new(RuntimeHostKind.Headless), 64 * 1024, reverseAllocation: true);
         Assert.AreEqual(11L, session.CompletedTick);
         Assert.AreEqual(9, session.Step(9).TicksAdvanced);
-        AssertDeparture(session.ReadCommittedEvents(0, 2).Single());
+        var departure = session.ReadCommittedEvents(0, 2).Single();
+        AssertDeparture(departure);
         using var lease = session.AcquireLastView()!;
-        AssertSeats(lease.Latest.Items.Single().Data);
+        var state = lease.Latest.Items.Single().Data;
+        Assert.AreEqual(20L, lease.Latest.Tick);
+        AssertSeats(state);
+        CollectionAssert.AreEqual(inputDigest, SHA256.HashData(File.ReadAllBytes(path)));
+        if (Environment.GetEnvironmentVariable("ALPINE_A08_RECEIPT_OUTPUT") is { } output)
+        {
+            var payload = JsonSerializer.Deserialize<DayEvent>(departure.Payload.AsSpan(), DayScenario.Json)!;
+            using var receipt = File.Open(output, FileMode.CreateNew);
+            JsonSerializer.Serialize(receipt, new
+            {
+                schema = 1, input.WorldSeed, checkpointSha256 = Convert.ToHexStringLower(inputDigest),
+                loadedTick = 11, completedTick = lease.Latest.Tick,
+                journal = new { departure.Tick, departure.Sequence, payload.Command, payload.Assignments },
+                journalPayloadSha256 = Convert.ToHexStringLower(SHA256.HashData(departure.Payload.AsSpan())),
+                finalStateSha256 = Convert.ToHexStringLower(SHA256.HashData(state.AsSpan()))
+            }, DayScenario.Json);
+        }
     }
 
     [TestMethod]

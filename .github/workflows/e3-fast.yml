@@ -1,0 +1,35 @@
+name: E3 display-free verification
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Alpine Engine
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Alpine Engine
+          persist-credentials: false
+      - name: Read the pinned SDK version
+        id: sdk
+        run: |
+          $version = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          architecture: x64
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Run E3 fast verification
+        run: python tools/Alpine.E3Verify/run.py fast --target win-x64

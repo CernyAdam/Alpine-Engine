@@ -56,7 +56,9 @@ public sealed class SceneCheckpointTests
             {
                 sceneAfter = restored;
                 worldAfter = stage;
-            }), new(RuntimeHostKind.Headless), to * 1024, reverseAllocation: true);
+            }), new(RuntimeHostKind.Headless),
+                (Environment.GetEnvironmentVariable("ALPINE_A08_UNCHANGED_LAYOUT_CONTROL") == "1" ? from : to) * 1024,
+                reverseAllocation: true);
             Assert.AreEqual(1L, loaded.CompletedTick);
             var restoredWorld = worldAfter!;
             var restoredScene = sceneAfter!;
@@ -98,7 +100,7 @@ public sealed class SceneCheckpointTests
                     placementsChanged++;
             }
 
-            Assert.AreNotEqual(oldSpot.Capacity, newSpot.Capacity);
+            Assert.AreNotEqual(oldSpot.Capacity, newSpot.Capacity, "A08 measured chunk capacity did not change.");
             Assert.IsGreaterThan(1, oldChunks.Count);
             Assert.IsGreaterThan(1, newChunks.Count);
             Assert.IsGreaterThan(0, placementsChanged);
