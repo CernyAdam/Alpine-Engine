@@ -17,7 +17,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-11 | Passed | Headless and Apple M3 Metal agreed at all 13 markers. The save/reload preserved riders and dispatch, the stopped captures matched, and teardown retired all owners. Direct3D 12 remains open for E3-16-Win. [Run guide](carriers.md) |
 | E3-12 | Passed | Arch 2.1.0 and three owned layouts matched in 36 macOS arm64 smoke samples. All four passed A06–A08 and rejected the three invalid-result controls. The 252-test Release baseline passed. Native decision runs remain for E3-14. [Trial and dataset](TRIAL.md) |
 | E3-13 | Passed | macOS arm64 display-free fast and production rehearsal, five full-day runs, four-candidate smoke matrix, six negative controls and all 13 preselection Metal markers. The 252-test Release baseline passed. [Verification guide](VERIFY.md) |
-| E3-14-Mac | Pending | Storage trial on osx-arm64 |
+| E3-14-Mac | Passed | Native Apple M3, all 420 decision samples matched across four candidates. Host timings, sustained memory and raw receipts retained. [macOS trial](evidence/trial-osx-arm64.md) |
 | E3-14-Win | Pending | Storage trial on win-x64 |
 | E3-15 | Pending | Storage decision and one production implementation |
 | E3-16-Mac | Pending | Final A06–A08 and carrier scene on osx-arm64 · Metal |
@@ -667,3 +667,10 @@ Append a dated entry for each run below.
 | Pair target rejection | `artifacts/e3-verify/pair-c541c7a5248b44669f232ed8b4d793fd/summary.json` | `0b0d3da896a30989aab1f9bb254b7a76833fc1adaddc5de46bf75ad74100c34f` |
 
 - Native Windows x64, the E3-14 decision matrices on both hosts, E3-16 final-store verification on both desktops, and the two-host replay comparison remain open. The E1 and E2 platform gaps remain in their handoffs. Next action is [E3-14 · Measure both stores on this computer](prompts/14-measure.md), using the decision matrix and host conditions described in the verification guide.
+
+### E3-14-Mac · 2027-01-01
+
+- Measured clean revision `2954e269bf0d9d1273b578b09f6141e1bdc13697` on native Apple M3 macOS arm64 with SDK 10.0.405 and .NET 10.0.16. All 109 original E3-12 digests verified, the new 215-file trial source manifest matched E3-13 and the locked fast, day, controls and smoke suites exited 0.
+- The fresh Release decision run exited 0 with 28 untimed correctness receipts, 12 expected rejections and all 420 matched samples. It covered all seven workloads at 1,000, 40,000 and 200,000 entities across Arch 2.1.0 and each owned budget. Every full day completed 288 ticks and conserved the original party and ledger totals. On this host the owned budgets were within 5.31% of the fastest median, and each used less median sustained working set than Arch at each population.
+- The [macOS evidence](evidence/trial-osx-arm64.md) records commands, the timing and memory comparisons, variability and the background-activity limitation. The baseline, conditions and verified digest inventory are in `artifacts/e3-14/osx-arm64/run.lvV2q2sE/`. The decision receipt and raw samples are in `artifacts/e3-verify/trial-5a28d51289204386b60dcbdde40d43b7/`.
+- Next action is the native Windows x64 E3-14 run with matching inputs. E3-15 owns the two-host storage decision.
