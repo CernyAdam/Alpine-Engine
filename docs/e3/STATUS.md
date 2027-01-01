@@ -20,7 +20,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-14-Mac | Passed | Native Apple M3, all 420 decision samples matched across four candidates. Host timings, sustained memory and raw receipts retained. [macOS trial](evidence/trial-osx-arm64.md) |
 | E3-14-Win | Pending | Storage trial on win-x64 |
 | E3-15 | Blocked | macOS comparisons, baseline and package checks complete. Native Windows x64 E3-14 report and samples required for selection. [Decision record](ECS-DECISION.md) |
-| E3-16-Mac | Pending | Final A06–A08 and carrier scene on osx-arm64 · Metal |
+| E3-16-Mac | Blocked | macOS preselection A06–A08 and all 13 Metal markers passed. E3-15 selection still needs the native Windows E3-14 trial. [macOS evidence](evidence/osx-arm64.md) |
 | E3-16-Win | Pending | Final A06–A08 and carrier scene on win-x64 · Direct3D 12 |
 | E3-17 | Pending | Cross-host comparison and E3 acceptance |
 
@@ -734,3 +734,10 @@ Append a dated entry for each run below.
 | Packaged dependency boundary | `artifacts/e3-15/package-boundary.log` | `644f23aa0c740c383f67c1453e082aa58bab7047973fcffd3d43a2ae79c1d056` |
 
 - Next action is native Windows x64 E3-14 from the measured revision. Bring back its report, source manifest and 420 decision samples with correctness receipts. Resume E3-15 to apply the two-host rule, integrate the selected store and repeat final-store checks. Remeasure performance if integration changes the timed path, chunk policy or workload.
+
+### E3-16-Mac · 2027-01-01
+
+- Tested clean revision `6b80dde04e5b0da0cee1a5ef7095f3a836e573a6` on a physical Apple M3 Mac, native arm64, macOS 27.3.1 (26C91), SDK 10.0.405 and .NET 10.0.16. Both verification runs matched the same 204-file normalized source and lock manifest. E3-11's original 36-artifact inventory verified, and its 13 PNGs matched the new Metal captures byte for byte. E3-15 remains blocked on the native Windows x64 E3-14 trial, so this run exercised the current owned store as a rehearsal. Only the Mac report and this handoff were changed.
+- The offline locked Release build, 252 tests, two dependency checks, display-free E1 replay and both CPU checkpoint inputs passed. A06 recycled slot 0 from generation 1 to 2 with all stale operations rejected. All five 288-tick A07 runs matched the frozen outcome with one or three observed decision threads. A08 measured different 16 and 64 KiB layouts, matched the shared and local tick-11 saves through tick 20, and matched 181 future journal entries after the tick-144 reload.
+- The native preselection run used SDL 3.4.20 `metal` on Apple M3. All 13 committed markers matched Headless exactly, with 0 m cross-run pose error and maximum Grip image error of 0.6013 px against 0.85 px. The stop and hold captures matched, movement resumed, and the mid-ride reload preserved riders and dispatches. All 402 tracked graphics acquisitions and the held view retired. The run includes lossless capture review. Live operator checks remain open.
+- Both verification commands exited 0. Reproduction commands, expected and actual results, skipped checks and all retained outputs are in the [Mac evidence report](evidence/osx-arm64.md). The earliest pending prerequisite is E3-14-Win on a physical Windows x64 machine. Complete E3-15 after that handoff, then repeat both E3-16 legs against the same approved store, revision and portable checkpoint.
