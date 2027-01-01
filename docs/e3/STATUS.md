@@ -19,7 +19,7 @@ Read the [execution guide](README.md), [E1 handoff](../e1/STATUS.md) and [E2 han
 | E3-13 | Passed | macOS arm64 display-free fast and production rehearsal, five full-day runs, four-candidate smoke matrix, six negative controls and all 13 preselection Metal markers. The 252-test Release baseline passed. [Verification guide](VERIFY.md) |
 | E3-14-Mac | Passed | Native Apple M3, all 420 decision samples matched across four candidates. Host timings, sustained memory and raw receipts retained. [macOS trial](evidence/trial-osx-arm64.md) |
 | E3-14-Win | Pending | Storage trial on win-x64 |
-| E3-15 | Pending | Storage decision and one production implementation |
+| E3-15 | Blocked | macOS comparisons, baseline and package checks complete. Native Windows x64 E3-14 report and samples required for selection. [Decision record](ECS-DECISION.md) |
 | E3-16-Mac | Pending | Final A06–A08 and carrier scene on osx-arm64 · Metal |
 | E3-16-Win | Pending | Final A06–A08 and carrier scene on win-x64 · Direct3D 12 |
 | E3-17 | Pending | Cross-host comparison and E3 acceptance |
@@ -674,3 +674,63 @@ Append a dated entry for each run below.
 - The fresh Release decision run exited 0 with 28 untimed correctness receipts, 12 expected rejections and all 420 matched samples. It covered all seven workloads at 1,000, 40,000 and 200,000 entities across Arch 2.1.0 and each owned budget. Every full day completed 288 ticks and conserved the original party and ledger totals. On this host the owned budgets were within 5.31% of the fastest median, and each used less median sustained working set than Arch at each population.
 - The [macOS evidence](evidence/trial-osx-arm64.md) records commands, the timing and memory comparisons, variability and the background-activity limitation. The baseline, conditions and verified digest inventory are in `artifacts/e3-14/osx-arm64/run.lvV2q2sE/`. The decision receipt and raw samples are in `artifacts/e3-verify/trial-5a28d51289204386b60dcbdde40d43b7/`.
 - Next action is the native Windows x64 E3-14 run with matching inputs. E3-15 owns the two-host storage decision.
+
+### E3-15 · 2027-01-01
+
+- Started from clean `cad3ceeaec6062fc61a92243a89af07c536808f9` on native Apple M3 macOS arm64, macOS 27.3.1 (26C91), SDK 10.0.405, .NET 10.0.16 and Python 3.13.7. The measured trial revision is `2954e269bf0d9d1273b578b09f6141e1bdc13697`. Verified the original 2,785-file inventory, all 215 archived source inputs, 28 passing preflight checks, 12 expected exit-4 controls and 420 matched Mac samples. The native Windows x64 report and samples were absent. All three owned budgets meet the Mac points of the gate. Owned 32 KiB has the lowest worst Mac ratio at 1.0293 and uses less median sustained RSS than Arch at each Mac population. Selection remains open.
+- Added [ECS-DECISION.md](ECS-DECISION.md) and updated this handoff. In `tools/Alpine.Package/build.py`, included the four linked `samples/Carriers` source files in the package snapshot. Both target packages had failed Desktop publish with CS0234 and CS0246 because the snapshot lacked them. The updated snapshot is the sole local difference inside the normalized trial input scope. Public APIs, storage paths, save formats and NuGet locks have no change. The archived measured revision remains the input for Windows E3-14.
+- Ran the following commands at the Git root. Locked restore used the offline NuGet cache with remote audit disabled. The baseline Release build exited 0 with zero warnings and errors. The sandboxed VSTest and checkpoint attempts exited 1 when loopback was denied. The successful baseline and focused suites used localhost access. The display-free Gate replay, byte comparison and Git whitespace checks exited 0.
+
+  ```sh
+  export PATH="$HOME/.dotnet:$PATH"
+  export DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1
+  dotnet restore Alpine.slnx --locked-mode --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -nr:false
+  dotnet build Alpine.slnx --configuration Release --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+  dotnet test Alpine.slnx --configuration Release --no-build -m:1 -nr:false \
+    --logger 'trx;LogFileName=baseline-loopback.trx' --results-directory artifacts/e3-15 \
+    -- RunConfiguration.TreatNoTestsAsError=true
+  reference=docs/e1/examples/gate-reference.json
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=alpine-unavailable SDL_VIDEODRIVER=alpine-unavailable \
+    SDL_AUDIO_DRIVER=alpine-unavailable SDL_AUDIODRIVER=alpine-unavailable \
+    dotnet run --project src/Alpine.Headless --configuration Release --no-build -- \
+    --replay "$reference" --expect "$reference" > artifacts/e3-15/gate.json
+  cmp "$reference" artifacts/e3-15/gate.json
+  shasum -c artifacts/e3-14/osx-arm64/run.lvV2q2sE/SHA256SUMS
+  python3 artifacts/e3-15/audit-trial.py
+  for suite in fast day production; do
+    python3 tools/Alpine.E3Verify/run.py "$suite" --target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  done
+  dotnet restore tools/Alpine.Verify/Alpine.Verify.csproj --locked-mode --source "$HOME/.nuget/packages" \
+    -p:NuGetAudit=false -m:1 -nr:false
+  dotnet run --project tools/Alpine.Verify --configuration Release --no-restore -- \
+    --require-target osx-arm64 --offline-cache "$HOME/.nuget/packages"
+  shader_tools=artifacts/e2-03/toolchain
+  dxc="$shader_tools/dxc-macos/MacOS/bin/dxc"
+  python3 tools/Alpine.Package/build.py --target osx-arm64 --dxc "$dxc" \
+    --spirv-cross "$shader_tools/spirv-cross-build/spirv-cross" --feed artifacts/e2-12/feed
+  python3 tools/Alpine.Package/build.py --target win-x64 --dxc "$dxc" --feed artifacts/e2-12/feed
+  python3 artifacts/e3-15/check-packages.py \
+    artifacts/e2-12/packages/osx-arm64/041b8a97915f4a5dbdecb83654a45a1f \
+    artifacts/e2-12/packages/win-x64/4a73e3a75a084282b955c783f1eb8606
+  git diff --check
+  ```
+
+- Baseline and final current-store rehearsal each passed 252 tests with zero failures or skips. Fast passed 52 tests, including both exact dependency tests. The E1 verifier exited 0 with all eight automated checks, including isolated Core consumption and three fresh-process Gate replays. The three interactive E1 modes remained outside this run.
+- A06 used seed 41002. Each 16, 32 and 64 KiB case recycled slot 0 from generation 1 to 2, rejected the stale handle and preserved its replacement and neighbor at slot 1. A07 passed both 12-tick runs and all five 288-tick runs with one or three observed decision workers, including reversed staging and irregular frames. World seed 41007 and arrival seed 7007 produced the frozen digest `708c5c6d87c078de606f33cb06a8b3696caf22bcb4825df5a2579a036360d748`, with 582 parties, 1,431 people, 653 boarded, 252 dispatches, 36 blocked dispatches, 360 committed events, 936 accepted commands and 6,813 station credits. Party 20 won seat 3 of dispatch 100011. Tick 4 closed station 1 and rerouted party 30. There was no divergence.
+- A08 observed a 16 → 64 KiB move with 178 → 712 rows per chunk, 6 → 2 occupied chunks, and first filler placement (chunk 0, row 12) → (chunk 1, row 199). The 64 → 16 KiB move observed 712 → 178 rows per chunk, 2 → 6 occupied chunks and (chunk 0, row 12) → (chunk 5, row 21). Each direction moved 900 of 900 fillers and preserved 12 scene nodes and six links. The original tick-11 save and a new local save both reached tick 20 with journal sequence 1, dispatch 9001, riders 10/20/30 in seats 1/2/3 and party 40 waiting. Matching journal payload SHA-256 `368b5b4a06efc1db42f06499e60c91193f03c9d86bd6b81a0897aca310ee8043` and final state SHA-256 `b8c50330a5d4105627144bd7529317c1249b82ad82f3f9162d5d60379e00956c` confirmed continuation. The Headless carrier rehearsal passed all 13 version-1 markers at seed 41011 and reversed rider slots after reload.
+- The package commands first exited 1 on each target, then exited 0 after the snapshot fix. Verified all 438 inventory payload files per target and both packaged hosts' dependency manifests against the trial lock. Zero trial-only packages or assemblies shipped. The Mac self-contained Headless apphost replayed the reference from a separate working directory with display services disabled and emitted byte-identical output. Windows package evidence is cross-publish and static inspection. Native Windows execution remains open.
+
+| Retained receipt | Repository-relative path | SHA-256 |
+|---|---|---|
+| Mac timing and receipt audit | `artifacts/e3-15/mac-audit.log` | `efcd6eed4e5dcf7a4a179544394d77f6b19b63073d3d67a0883ea479fcb010f7` |
+| Baseline TRX | `artifacts/e3-15/baseline-loopback.trx` | `a226e0f448038a1cc1955b16ecf7a168f956c2efa2b2cdf77bc28a4a79c6d858` |
+| Baseline and packaged Gate replay | `artifacts/e3-15/gate.json` and `artifacts/e3-15/packaged-gate.json` | `4113b85c190a5349d945fd971d8f3a85e817509f26b44559bbcc1df7aa3513a7` |
+| Fast suite | `artifacts/e3-verify/fast-23fa4970beb6449cb0dbf3b68393a52d/summary.json` | `de9ded7b2f68d062f65359939215f3b7e1f0ed5eec985a68a4a5954307bbdc94` |
+| Day suite | `artifacts/e3-verify/day-269b7414e4c4411793f7ba8045f8cea4/summary.json` | `aba30b54a6fa05f0d2b5f25f7b15394727abb53a05efc65d7cf60892f6f62135` |
+| Current-store rehearsal after package fix | `artifacts/e3-verify/production-47d79745cd5e4b3eb464068ace4e075e/summary.json` | `caaf695d329e1f68b5a959eabc49e4c0c5e80eb605cda0531040f8ddf0b062c8` |
+| E1 verifier | `artifacts/e1-verify/83a24f30b96e4a1380cdbaeba5f05456.json` | `dd505897cbd00c4f5ce67776c8a046aa0f4b98cafa562a7442ef3ad2fdccdcaa` |
+| Mac package inventory | `artifacts/e2-12/packages/osx-arm64/041b8a97915f4a5dbdecb83654a45a1f/inventory.json` | `2113b5fc61bb1a5fda54bb198af9584d939656760827cbece549e678d8d0d7a1` |
+| Windows package inventory | `artifacts/e2-12/packages/win-x64/4a73e3a75a084282b955c783f1eb8606/inventory.json` | `45b87d9bc065215312e5766ba67418780553e16b898e47874fc37d838a35cb89` |
+| Packaged dependency boundary | `artifacts/e3-15/package-boundary.log` | `644f23aa0c740c383f67c1453e082aa58bab7047973fcffd3d43a2ae79c1d056` |
+
+- Next action is native Windows x64 E3-14 from the measured revision. Bring back its report, source manifest and 420 decision samples with correctness receipts. Resume E3-15 to apply the two-host rule, integrate the selected store and repeat final-store checks. Remeasure performance if integration changes the timed path, chunk policy or workload.

@@ -69,7 +69,8 @@ def command(args, cwd=ROOT, env=None, log=None):
 
 def snapshot(destination=None):
     inputs = ["global.json", "Directory.Build.props", "Directory.Packages.props", "src", "shaders",
-              "content/fixtures/chair", "tools/Alpine.Package/build.py", "tools/Alpine.Package/package.lock.json",
+              "samples/Carriers", "content/fixtures/chair", "tools/Alpine.Package/build.py",
+              "tools/Alpine.Package/package.lock.json",
               "tools/Alpine.ShaderCook",
               "tools/Alpine.RigidCook", REFERENCE.as_posix()]
     paths = command(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *inputs])
